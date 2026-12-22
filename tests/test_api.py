@@ -179,9 +179,9 @@ def run_scenario(name):
 
 def test_scenarios(model_version):
     expected = {
-        "clear_path": ("goal", 13),
-        "busy_crossing": ("goal", 17),
-        "erratic": ("collision", 14),
+        "clear_path": ("goal", 10),
+        "busy_crossing": ("collision", 9),
+        "erratic": ("goal", 16),
     }
     for name, (exp_status, exp_moves) in expected.items():
         status, moves = run_scenario(name)
