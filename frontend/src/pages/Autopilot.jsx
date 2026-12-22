@@ -4,8 +4,10 @@ import GridCanvas from "../components/GridCanvas";
 import MovePanel from "../components/MovePanel";
 import SurpriseMeter from "../components/SurpriseMeter";
 
+const NEXT_HEADING = { up: "right", right: "down", down: "left", left: "up" };
+
 const TOOLS = [
-  { id: "inspect", label: "Inspect" },
+  { id: "inspect", label: "View only" },
   { id: "block", label: "Block / Unblock" },
   { id: "add_forklift", label: "Add Forklift" },
   { id: "turn_forklift", label: "Turn Forklift" },
@@ -91,14 +93,14 @@ export default function Autopilot({
       if (tool === "turn_forklift") {
         const target = state.forklifts.find((f) => f.pos[0] === row && f.pos[1] === col);
         if (!target) {
-          onError("Click directly on a forklift to change its heading.");
+          onError("Click directly on a forklift to turn it.");
           return;
         }
         const res = await sendConflict({
           session_id: sessionId,
           type: "turn_forklift",
           id: target.id,
-          heading,
+          heading: NEXT_HEADING[target.heading],
         });
         onStateUpdated(res.state);
       }
@@ -191,7 +193,7 @@ export default function Autopilot({
           ))}
         </div>
 
-        {(tool === "add_forklift" || tool === "turn_forklift") && (
+        {tool === "add_forklift" && (
           <div className="btn-group">
             <span className="muted">Heading:</span>
             <select
