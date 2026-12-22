@@ -1,115 +1,66 @@
-# PS9: AI World Model for Physical Reality Prediction & Counterfactual Simulation
+# Dream Warehouse
 
-An interactive warehouse robotics application where an AI world model imagines multiple possible futures before every move, a risk-aware planner selects the safest efficient path, and the live simulator reveals reality side-by-side.
+**An AI world model that lets a warehouse robot imagine the future before it moves.**
 
-## Architecture Overview
+IGNITE 2026 | Problem Statement 9: AI World Model for Physical Reality Prediction and Counterfactual Simulation
 
-```
-BROWSER (React + Canvas)
-  Autopilot | Counterfactual Mode | Metrics Page
-        │
-        │  JSON over HTTP
-        ▼
-BACKEND (FastAPI, single process)
-  backend/main.py       REST endpoints & serves frontend/dist
-  backend/sessions.py   In-memory session store, noise & conflicts
-  backend/planner.py    Candidate plan builder & risk scoring
-  backend/scenarios.py  3 benchmark scenarios (seeds 9018, 9044, 9002)
-        │                              │
-        │ imagine(), surprise()        │ step(), run()
-        ▼                              ▼
-WORLD MODEL (Predicts)          SIMULATOR (Reality)
-  world_model/                    sim/warehouse.py
-```
+**Live demo:** ADD_LIVE_URL_HERE | **Team:** ADD_TEAM_NAMES_HERE
 
-- **Strict separation**: Predictions come strictly from `world_model.imagine()`; `sim/warehouse.py` only plays ground-truth reality.
-- **Planner rule**: Evaluates up to 5 first actions (`up`, `down`, `left`, `right`, `wait`), extends each up to 8 steps along shortest paths, calls `imagine()` once, and picks the lowest `score = steps_to_goal + 10 * collision_risk`.
-- **Single-process deployment**: FastAPI serves both the JSON API and the compiled React SPA (`frontend/dist`) on a single port.
+![Imagined futures on the dark floor, reality on the light floor](docs/images/autopilot.png)
 
-## Approach
+## In short
 
-1. **Multi-step Imagination**: Rather than guessing a single deterministic trajectory, the world model rolls out 20 stochastic futures per candidate plan and computes both `collision_risk` and ensemble `uncertainty`.
-2. **Risk-Weighted Planning**: The planner balances speed (`steps_to_goal`) against safety (`10 * collision_risk`), causing the robot to pause or reroute around approaching forklifts.
-3. **Reality vs. Imagination Telemetry**: After each executed move, the app highlights cell mismatches between `predicted_next` and actual positions and tracks `surprise` against `surprise_threshold`.
-4. **Counterfactual "What-If" Simulation**: Users can test 1 or 2 alternative action sequences from the live state using the exact same simulator noise seed without mutating the active session.
+A robot must cross a 12x12 warehouse where forklifts sometimes turn at random. Before every move, a trained AI model imagines 20 possible futures for each option. A planner picks a move that is fast and has a low collision risk. A separate simulator then plays what really happens, and the app compares the two.
 
-## Test Scenarios
+| | |
+| --- | --- |
+| **Collisions** | 30% of runs without prediction, **6.5% with our world model** (200 simulated runs) |
+| **Prediction accuracy** | **80.1%** one step ahead, where the best possible is about 80.5% |
+| **Model** | 5 convolutional networks, 44,209 parameters each, trained from scratch |
+| **Data** | 339,079 training examples from 4,000 simulated warehouses |
+| **Live app** | Runs on a normal CPU, about 0.1 seconds per decision on 2 cores |
 
-| Scenario | Setup | Story |
-| --- | --- | --- |
-| `clear_path` | `random_state(9018, 1, 1)`, turn rate `0.10` | Shortest route to the goal in 10 moves |
-| `busy_crossing` | `random_state(9044, 1, 4)`, turn rate `0.10` | Robot waits at move 8 and reaches the goal in 20 moves. Without looking ahead it is hit at move 9 |
-| `erratic` | `random_state(9002, 1, 4)`, turn rate `0.60` | Forklifts turn far more than in training, surprise stays high and the robot is hit at move 13 |
+All results come from our simulator. They are not real-world measurements.
 
-These three were chosen because they show each behaviour clearly. For typical performance, see the results below.
+## Documentation
 
-## Results
+| Document | Read it for |
+| --- | --- |
+| [1. Project overview](docs/01-project-overview.md) | The problem, our solution, scope and terms |
+| [2. System architecture](docs/02-system-architecture.md) | High-level design, components, data flow, decisions |
+| [3. Simulator and dataset](docs/03-simulator-and-dataset.md) | Warehouse rules, how data is made, its structure |
+| [4. Model architecture](docs/04-model-architecture.md) | The network layer by layer, sampling, uncertainty |
+| [5. GPU training](docs/05-gpu-training.md) | Training on the NVIDIA B200, settings, how to repeat it |
+| [6. Evaluation and results](docs/06-evaluation-and-results.md) | Method, all scores, failure cases, limitations |
+| [7. CRISP-DM process](docs/07-crisp-dm.md) | How the project was run, phase by phase |
+| [8. Requirement status (BRAG)](docs/08-requirement-status.md) | Every requirement with its status and evidence |
+| [9. API reference](docs/09-api-reference.md) | Endpoints with examples |
+| [10. Setup and deployment](docs/10-setup-and-deployment.md) | Run it locally, with Docker, or online |
+| [11. Demo guide and questions](docs/11-demo-guide.md) | Demo script and answers for judges |
 
-Autopilot on 200 random warehouses with 4 forklifts, turn rate `0.10`, none used in training:
+The visual design rules are in [DESIGN.md](DESIGN.md).
 
-| Planner | Runs with a collision | Average moves to the goal |
-| --- | --- | --- |
-| Shortest path, no prediction | 60 of 200 (30%) | 11.6 |
-| Assume forklifts drive straight | 28 of 200 (14%) | 12.9 |
-| Trained world model | 13 of 200 (6.5%) | 13.8 |
+## Quick start
 
-Prediction scores for 500 held-out layouts are on the Metrics page. All results are from the simulator.
-
-## Local Setup & Run Instructions
-
-Run all commands from the repository root (`dream-warehouse/`).
-
-### 1. Install dependencies & build the frontend
+You need Python 3.12 and Node.js 22.
 
 ```bash
 pip install -r requirements.txt
-cd frontend
-npm install
-npm run build
-cd ..
-```
-
-### 2. Run the application (single server)
-
-```bash
+cd frontend && npm install && npm run build && cd ..
 python -m uvicorn backend.main:app --port 8000
 ```
 
-Open `http://127.0.0.1:8000` in your browser.
+Open http://127.0.0.1:8000, choose **Busy crossing** and press **Play**.
 
-For frontend hot-reload during development, run the backend on port 8000 and Vite in a second terminal:
+## Repository map
 
-```bash
-cd frontend
-npm run dev
-```
-
-### 3. Run the tests
-
-```bash
-python -m tests.test_warehouse
-python -m tests.test_contract
-python -m tests.test_api
-```
-
-For a deployed URL:
-
-```bash
-python -m tests.test_api https://your-app-url
-```
-
-## Model Handover Guide
-
-When replacing the stand-in `world_model/` with a trained ONNX model package:
-
-1. Replace the `world_model/` directory (`world_model.py`, model weights, and `metrics.json`).
-2. Add `onnxruntime` to `requirements.txt`.
-3. Verify the interface contract: `python -m tests.test_contract`.
-4. Run API tests and verify `/health` no longer reports `"fake"`.
-
-## Docker Deployment
-
-```bash
-docker build -t ps9-warehouse .
-docker run -p 8000:8000 ps9-warehouse
-```
+| Folder | Contents |
+| --- | --- |
+| `sim/` | Simulator: the "real world" |
+| `world_model/` | Five trained ONNX networks and the code that runs them |
+| `backend/` | FastAPI server, planner, sessions, scenarios |
+| `frontend/` | React app: Autopilot, What if?, Results |
+| `ml/`, `train_ps9.ipynb` | Data generation, training, export, evaluation |
+| `tests/` | Simulator, model format and API tests |
+| `sample_data/` | Starting states of the three scenarios |
+| `docs/` | Documentation |
