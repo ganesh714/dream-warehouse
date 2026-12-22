@@ -47,6 +47,29 @@ const fontsLoaded = Promise.all([
 
 const samePos = (a, b) => a[0] === b[0] && a[1] === b[1];
 
+const MOVE_MS = 180;
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+/** True when some object moved one cell and none moved further, so it can slide. */
+function isOneMove(from, to) {
+  if (!from || !to || from === to) return false;
+  const lifts = new Map(from.forklifts.map((f) => [f.id, f.pos]));
+  const pairs = [[from.robot, to.robot], ...to.forklifts.map((f) => [lifts.get(f.id), f.pos])];
+  const distances = pairs.map(([a, b]) => (a ? Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) : 9));
+  return Math.max(...distances) === 1;
+}
+
+/** The state part of the way between two moves. */
+function between(from, to, part) {
+  const mix = (a, b) => [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part];
+  const lifts = new Map(from.forklifts.map((f) => [f.id, f.pos]));
+  return {
+    ...to,
+    robot: mix(from.robot, to.robot),
+    forklifts: to.forklifts.map((f) => ({ ...f, pos: mix(lifts.get(f.id), f.pos) })),
+  };
+}
+
 /** Every object that is not where the model expected it. */
 export function findMismatches(predictedNext, state) {
   if (!predictedNext || !state) return [];
@@ -320,6 +343,7 @@ export default function GridCanvas({
 }) {
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
+  const shownRef = useRef(null); // the last real state on the canvas
   const size = useWidth(wrapRef);
   const [fontsReady, setFontsReady] = useState(false);
   const isNight = mode === "imagination" || mode === "counterfactual-pred";
@@ -344,20 +368,45 @@ export default function GridCanvas({
 
     const colors = isNight ? NIGHT : DAY;
     const cell = size / GRID_SIZE;
-    drawFloor(ctx, size, cell, colors);
     if (isNight) {
+      drawFloor(ctx, size, cell, colors);
       drawImagined(ctx, cell, state, imagined, futureStep, colors);
       return;
     }
-    drawShelves(ctx, cell, state.shelves || [], colors);
-    drawGoal(ctx, cell, state.goal, colors);
-    if (actualRun) {
-      drawRealRun(ctx, cell, state, actualRun, colors);
+
+    function drawReal(shown, done) {
+      drawFloor(ctx, size, cell, colors);
+      drawShelves(ctx, cell, state.shelves || [], colors);
+      drawGoal(ctx, cell, state.goal, colors);
+      if (actualRun) {
+        drawRealRun(ctx, cell, state, actualRun, colors);
+        return;
+      }
+      for (const f of shown.forklifts || []) drawForklift(ctx, cell, f, colors);
+      drawRobot(ctx, cell, shown.robot, colors, { hit: done && collided });
+      if (done) drawMismatches(ctx, cell, findMismatches(predictedNext, state), colors);
+    }
+
+    const from = shownRef.current;
+    shownRef.current = state;
+    if (actualRun || reducedMotion.matches || !isOneMove(from, state)) {
+      drawReal(state, true);
       return;
     }
-    for (const f of state.forklifts || []) drawForklift(ctx, cell, f, colors);
-    drawRobot(ctx, cell, state.robot, colors, { hit: collided });
-    drawMismatches(ctx, cell, findMismatches(predictedNext, state), colors);
+
+    const start = performance.now();
+    let frame;
+    function tick(now) {
+      const part = Math.min(1, Math.max(0, now - start) / MOVE_MS);
+      if (part === 1) {
+        drawReal(state, true);
+        return;
+      }
+      drawReal(between(from, state, 1 - (1 - part) ** 2), false);
+      frame = requestAnimationFrame(tick);
+    }
+    tick(start);
+    return () => cancelAnimationFrame(frame);
   }, [state, isNight, imagined, futureStep, predictedNext, actualRun, collided, size, fontsReady]);
 
   function handleClick(e) {

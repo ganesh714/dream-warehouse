@@ -213,7 +213,9 @@ export default function Autopilot({
             subtitle={
               imagined
                 ? `${imagined.futures.length} futures, ${futureStep} ${futureStep === 1 ? "step" : "steps"} ahead`
-                : "Waiting for the first move"
+                : t === 0
+                  ? "Waiting for the first move"
+                  : "Waiting for the next move"
             }
             state={lastStep?.before || state}
             mode="imagination"

@@ -466,6 +466,7 @@ select {
   display: block;
   height: 100%;
   background: var(--ink-soft);
+  transition: width 180ms ease-out;
 }
 
 .bar-fill.danger {
@@ -497,6 +498,7 @@ select {
   bottom: -4px;
   width: 2px;
   background: var(--danger);
+  outline: 1px solid var(--floor); /* keeps the line visible on a red bar */
 }
 
 /* What if? */
