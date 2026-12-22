@@ -13,7 +13,10 @@ from sim.warehouse import is_collision
 from world_model.encoding import N_LIFTS, SIZE, encode, pack, walls_from
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MODELS = [ort.InferenceSession(p, providers=["CPUExecutionProvider"])
+_OPTIONS = ort.SessionOptions()
+_OPTIONS.intra_op_num_threads = min(2, os.cpu_count() or 1)      # small models, small servers
+_OPTIONS.add_session_config_entry("session.intra_op.allow_spinning", "0")
+MODELS = [ort.InferenceSession(p, _OPTIONS, providers=["CPUExecutionProvider"])
           for p in sorted(glob.glob(os.path.join(HERE, "model_*.onnx")))]
 if not MODELS:
     raise FileNotFoundError("no model_*.onnx files next to world_model.py")
@@ -48,6 +51,7 @@ def _pos(cell):
 def imagine(state, plans, n_futures=20, seed=42):
     n_plans, longest = len(plans), max(len(p) for p in plans)
     acts = np.array([list(p) + [4] * (longest - len(p)) for p in plans])
+    lengths = np.array([len(p) for p in plans])      # finished plans need no more work
     batch = n_plans * n_futures
     plan_of, future_of = np.divmod(np.arange(batch), n_futures)
 
@@ -61,29 +65,43 @@ def imagine(state, plans, n_futures=20, seed=42):
     uncertainty = np.zeros((longest, n_plans))
 
     for t in range(longest):
-        x = encode(walls, robot, cells, heads, acts[plan_of, t])
-        if len(MODELS) > 1:
-            probe = future_of < PROBES
-            answers = [_predict(m, x[probe]) for m in MODELS]
+        # Many futures are still in the same situation, so predict each one only once.
+        action = acts[plan_of, t]
+        live = t < lengths[plan_of]
+        key = np.column_stack([robot, cells, heads, action])
+        _, first, same = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        same = same.reshape(-1)
+        x = encode(walls[first], robot[first], cells[first], heads[first], action[first])
+        probe = (future_of < PROBES) & live & (len(MODELS) > 1)
+        new_robot, new_cells, new_heads = robot.copy(), cells.copy(), heads.copy()
+        answers = []
+        for m, model in enumerate(MODELS):
+            mine = (future_of % len(MODELS) == m) & live
+            need = np.unique(same[mine | probe])
+            if not len(need):
+                continue
+            row = np.zeros(len(first), int)
+            row[need] = np.arange(len(need))
+            p_robot, p_lifts = _predict(model, x[need])
+            if probe.any():
+                answers.append((p_robot[row[same[probe]]], p_lifts[row[same[probe]]]))
+            if mine.any():
+                at, u = row[same[mine]], luck[t, future_of[mine]]
+                new_robot[mine] = _pick(p_robot[at], u[:, 0])
+                pick = _pick(p_lifts[at], u[:, 1:])
+                new_cells[mine] = np.where(present, pick % 144, -1)
+                new_heads[mine] = np.where(present, pick // 144, 0)
+
+        if answers:
             gaps = []
             for part in (0, 1):
                 p = np.stack([a[part] for a in answers])
                 gap = _entropy(p.mean(0)) - _entropy(p).mean(0)
                 gaps.append(gap[:, None] if part == 0 else gap[:, present])
             gap = np.concatenate(gaps, 1).mean(1) / np.log(len(MODELS))
-            uncertainty[t] = np.bincount(plan_of[probe], gap) / np.bincount(plan_of[probe])
-
-        robot, cells, heads = robot.copy(), cells.copy(), heads.copy()
-        for m, model in enumerate(MODELS):
-            mine = future_of % len(MODELS) == m
-            if not mine.any():
-                continue
-            p_robot, p_lifts = _predict(model, x[mine])
-            u = luck[t, future_of[mine]]
-            robot[mine] = _pick(p_robot, u[:, 0])
-            pick = _pick(p_lifts, u[:, 1:])
-            cells[mine] = np.where(present, pick % 144, -1)
-            heads[mine] = np.where(present, pick // 144, 0)
+            count = np.bincount(plan_of[probe], minlength=n_plans)
+            uncertainty[t] = np.bincount(plan_of[probe], gap, n_plans) / np.maximum(count, 1)
+        robot, cells, heads = new_robot, new_cells, new_heads
         robots[t], lifts[t] = robot, cells
 
     ids = [i for i in range(N_LIFTS) if present[i]]
