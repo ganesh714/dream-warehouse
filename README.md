@@ -30,13 +30,14 @@ All results come from our simulator. They are not real-world measurements.
 | [2. System architecture](docs/02-system-architecture.md) | High-level design, components, data flow, decisions |
 | [3. Simulator and dataset](docs/03-simulator-and-dataset.md) | Warehouse rules, how data is made, its structure |
 | [4. Model architecture](docs/04-model-architecture.md) | The network layer by layer, sampling, uncertainty |
-| [5. GPU training](docs/05-gpu-training.md) | Training on the NVIDIA B200, settings, how to repeat it |
+| [5. Model building](docs/05-model-building.md) | Training environment, settings, how to repeat it |
 | [6. Evaluation and results](docs/06-evaluation-and-results.md) | Method, all scores, failure cases, limitations |
 | [7. CRISP-DM process](docs/07-crisp-dm.md) | How the project was run, phase by phase |
 | [8. Requirement status (BRAG)](docs/08-requirement-status.md) | Every requirement with its status and evidence |
 | [9. API reference](docs/09-api-reference.md) | Endpoints with examples |
 | [10. Setup and deployment](docs/10-setup-and-deployment.md) | Run it locally, with Docker, or online |
 | [11. Demo guide and questions](docs/11-demo-guide.md) | Demo script and answers for judges |
+| [12. Development flow](docs/12-development-flow.md) | How we built it: work split, handovers, checks, timeline, fixes |
 
 The visual design rules are in [DESIGN.md](DESIGN.md).
 

@@ -1,4 +1,4 @@
-# 5. GPU training
+# 5. Model building
 
 [Back to all documents](../README.md#documentation)
 
@@ -8,13 +8,13 @@ Training ran on our college's shared server through Jupyter.
 
 | Item | Value |
 | --- | --- |
-| GPU | NVIDIA B200, 183,359 MiB memory |
+| Training hardware | NVIDIA B200, 183,359 MiB memory |
 | Driver / CUDA | 580.173.02 / 13.0 |
 | PyTorch | 2.8.0a0 (NVIDIA build 25.06) |
 | Python / NumPy | 3.12 / 1.26.4 |
-| Memory limit we set | 10% of the GPU, because other people share it |
+| Memory limit we set | 10% of the hardware memory, because other people share it |
 
-The model is small, so a B200 is not required. The code also runs on smaller GPUs and, more slowly, on a CPU.
+The model is small, so a B200 is not required. The code also runs on smaller hardware and, more slowly, on a CPU.
 
 ## 5.2 The pipeline
 
@@ -53,9 +53,9 @@ Cross-entropy rewards the model for giving a high probability to what really hap
 
 This also teaches honest probabilities. If a forklift turns 10% of the time, the lowest loss comes from saying 10%, not 0% or 50%.
 
-## 5.5 How the GPU is used
+## 5.5 How the training hardware is used
 
-- The full training set stays in GPU memory as small integers, about 1.5 GB. No time is lost loading data during training.
+- The full training set stays in the hardware's memory as small integers, about 1.5 GB. No time is lost loading data during training.
 - Each batch is turned into decimal numbers only when it is needed.
 - The networks train one after another, so memory use stays low.
 
@@ -88,4 +88,4 @@ python -m ml.train --seeds 0 --epochs 5
 | "Externally managed environment" | Create a virtual environment first |
 | PyTorch cannot use a B200 | Install a build for CUDA 12.8 or newer |
 
-**How exact is a repeat?** The data is identical every time. GPU training can differ slightly. We trained the full set twice, and the step 1 accuracy was 80.0% and 80.1%.
+**How exact is a repeat?** The data is identical every time. Training can differ slightly. We trained the full set twice, and the step 1 accuracy was 80.0% and 80.1%.

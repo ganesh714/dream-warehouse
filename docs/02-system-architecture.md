@@ -4,11 +4,11 @@
 
 ## 2.1 The big picture
 
-There are two separate phases. **Training** happens once, on a GPU. **The live app** runs all the time, on a CPU. The only things that pass from one to the other are the exported networks and their scores.
+There are two separate phases. **Model building** happens once, before the app goes live. **The live app** runs all the time, on a CPU. The only things that pass from one to the other are the exported networks and their scores.
 
 ```mermaid
 flowchart TB
-    subgraph OFF["Training phase (GPU, done once)"]
+    subgraph OFF["Model building phase (done once)"]
         SIM1["Simulator"] --> DATA["Recorded runs"]
         DATA --> TRAIN["Train 5 networks"]
         TRAIN --> EXPORT["Export to ONNX"]
@@ -151,7 +151,6 @@ flowchart LR
 | --- | --- |
 | Memory | About 120 MB measured |
 | Processor | About 0.2 seconds of CPU time per move with 4 forklifts |
-| GPU | None |
 | Database | None. The app stores no user data |
 
 ## 2.8 Design decisions

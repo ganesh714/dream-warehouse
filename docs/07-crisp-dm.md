@@ -23,7 +23,7 @@ flowchart LR
 | **Users** | Hackathon judges now. Warehouse robot teams as a possible real use |
 | **Success for the model** | Better than simple baselines in warehouses it has never seen |
 | **Success for the robot** | Fewer collisions than planning without the model |
-| **Constraints** | 25 hours, live app on a CPU, shared GPU for training only |
+| **Constraints** | 25 hours, live app on a CPU, shared training hardware for model building only |
 
 **Main risk:** building a simulator demo that only looks like AI. We avoided it by keeping the model and the simulator strictly apart.
 
@@ -57,7 +57,7 @@ Details: [Simulator and dataset](03-simulator-and-dataset.md)
 | **Doubt** | Five networks with different random starts |
 | **Training** | 30 epochs on an NVIDIA B200 |
 
-Details: [Model architecture](04-model-architecture.md) and [GPU training](05-gpu-training.md)
+Details: [Model architecture](04-model-architecture.md) and [Model building](05-model-building.md)
 
 ## Phase 5: Evaluation
 

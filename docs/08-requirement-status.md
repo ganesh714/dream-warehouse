@@ -23,7 +23,7 @@ BRAG is a simple status scale:
 | 06 | Held-out tests, error over the horizon | 🔵 | 500 unseen warehouses, steps 1 to 10 |
 | 07 | Comparison with a simple baseline | 🔵 | No change and straight line |
 | 08 | Compare two action sequences from one state | 🔵 | What if? page |
-| 09 | Documented and repeatable training | 🔵 | [GPU training](05-gpu-training.md), fixed seeds |
+| 09 | Documented and repeatable training | 🔵 | [Model building](05-model-building.md), fixed seeds |
 
 ## Guidelines for all teams
 
