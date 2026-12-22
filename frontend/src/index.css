@@ -562,3 +562,151 @@ select {
   max-width: 968px;
   margin-top: 32px;
 }
+
+/* Results */
+.results {
+  display: grid;
+  gap: 48px;
+}
+
+.results .page-intro {
+  margin-bottom: 0;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 48px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 12px 0 8px;
+}
+
+.legend svg,
+.readout svg {
+  vertical-align: middle;
+}
+
+.plot {
+  position: relative;
+  height: 280px;
+}
+
+.plot svg {
+  display: block;
+}
+
+.plot .readout svg {
+  display: inline;
+}
+
+.plot text {
+  font-size: 14px;
+  fill: var(--ink-soft);
+}
+
+.plot .end-label {
+  fill: var(--ink);
+  font-weight: 500;
+}
+
+.gridline {
+  stroke: var(--line);
+}
+
+.crosshair {
+  stroke: var(--ink);
+}
+
+.readout {
+  position: absolute;
+  top: 12px;
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: var(--panel);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+th,
+td {
+  padding: 4px 8px 4px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-weight: 400;
+}
+
+thead th {
+  border-top: 0;
+  font-weight: 600;
+}
+
+.ruled {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.failures,
+.limitations {
+  margin-top: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.failures li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+h3 {
+  font: 600 16px/24px var(--sans);
+}
+
+.details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 48px;
+  margin-top: 8px;
+}
+
+.details div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.details dt {
+  color: var(--ink-soft);
+}
+
+.details dd {
+  font-weight: 500;
+}
