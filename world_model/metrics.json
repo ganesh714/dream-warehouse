@@ -1,18 +1,22 @@
 {
-  "model_version": "onnx-v0",
+  "model_version": "onnx-v1",
   "training": {
     "layouts": 4000,
     "transitions": 339079,
-    "models": 1,
+    "models": 5,
     "parameters_per_model": 44209,
-    "epochs": 8,
+    "epochs": 30,
     "seeds": [
-      0
+      0,
+      1,
+      2,
+      3,
+      4
     ]
   },
   "test": {
-    "layouts": 100,
-    "runs": 100
+    "layouts": 500,
+    "runs": 500
   },
   "horizon": [
     1,
@@ -28,102 +32,102 @@
   ],
   "forklift_accuracy": {
     "world_model": [
-      0.78,
-      0.6395,
-      0.4914,
-      0.4255,
-      0.3688,
-      0.2437,
-      0.1739,
-      0.1648,
-      0.163,
-      0.1185
+      0.8007,
+      0.6337,
+      0.4972,
+      0.4266,
+      0.3444,
+      0.2625,
+      0.2187,
+      0.186,
+      0.1577,
+      0.1176
     ],
     "no_change": [
-      0.0233,
-      0.1395,
-      0.0241,
-      0.1206,
-      0.0142,
-      0.0968,
-      0.0254,
-      0.0586,
-      0.0074,
-      0.0667
+      0.0173,
+      0.1196,
+      0.0147,
+      0.0933,
+      0.0103,
+      0.0746,
+      0.0145,
+      0.0633,
+      0.0109,
+      0.0588
     ],
     "straight_line": [
-      0.7067,
-      0.5612,
-      0.378,
-      0.2872,
-      0.2128,
-      0.1398,
-      0.1123,
-      0.0916,
-      0.0519,
-      0.0407
+      0.7293,
+      0.5471,
+      0.3803,
+      0.295,
+      0.2075,
+      0.1462,
+      0.1032,
+      0.0826,
+      0.0645,
+      0.058
     ],
     "best_possible": [
-      0.8,
-      0.6735,
-      0.5052,
-      0.4184,
-      0.3546,
-      0.2616,
-      0.2101,
-      0.2271,
-      0.1556,
-      0.1296
+      0.8053,
+      0.6495,
+      0.5175,
+      0.4266,
+      0.3466,
+      0.2789,
+      0.2301,
+      0.2006,
+      0.1639,
+      0.1341
     ]
   },
   "forklift_error_cells": {
     "world_model": [
-      0.4333,
-      1.0,
-      1.6907,
-      2.3014,
-      2.8369,
-      3.5556,
-      4.3152,
-      4.8462,
-      5.163,
-      5.6
+      0.3467,
+      0.8509,
+      1.4468,
+      1.9805,
+      2.5239,
+      3.0134,
+      3.4144,
+      3.7932,
+      4.122,
+      4.4
     ],
     "no_change": [
-      0.9767,
-      1.6973,
-      2.4089,
-      2.8972,
-      3.4574,
-      3.8208,
-      4.1667,
-      4.5568,
-      4.8481,
-      5.0704
+      0.9827,
+      1.7299,
+      2.4804,
+      3.0499,
+      3.5931,
+      3.9732,
+      4.3211,
+      4.6219,
+      4.9184,
+      5.1561
     ],
     "straight_line": [
-      0.3867,
-      0.8435,
-      1.4364,
-      2.0177,
-      2.6631,
-      3.2473,
-      3.7464,
-      4.3077,
-      4.7704,
-      5.1741
+      0.3547,
+      0.8735,
+      1.5126,
+      2.1229,
+      2.7491,
+      3.3184,
+      3.8586,
+      4.3372,
+      4.756,
+      5.1592
     ],
     "best_possible": [
-      0.39,
-      0.8912,
-      1.5979,
-      2.2695,
-      2.9681,
-      3.5806,
-      4.1848,
-      4.5861,
-      5.4333,
-      5.4333
+      0.3373,
+      0.822,
+      1.4223,
+      1.9732,
+      2.5151,
+      2.9806,
+      3.3861,
+      3.7739,
+      4.0886,
+      4.3953
     ]
   },
   "robot_accuracy": {
@@ -140,19 +144,19 @@
       1.0
     ],
     "no_change": [
-      0.35,
-      0.2959,
-      0.2268,
-      0.1064,
-      0.1809,
-      0.1183,
-      0.0761,
-      0.0549,
-      0.1111,
-      0.1222
+      0.376,
+      0.2969,
+      0.2164,
+      0.154,
+      0.1589,
+      0.1208,
+      0.0917,
+      0.1042,
+      0.0956,
+      0.1012
     ]
   },
-  "surprise_threshold": 1.055,
+  "surprise_threshold": 0.958,
   "failure_cases": [
     {
       "title": "Unexpected turn",
@@ -283,7 +287,7 @@
     },
     {
       "title": "Two forklifts close together",
-      "note": "At step 1, only 0% of imagined futures had forklift 1 where it really went.",
+      "note": "At step 1, only 0% of imagined futures had forklift 2 where it really went.",
       "state": {
         "shelves": [
           [
@@ -414,64 +418,40 @@
     },
     {
       "title": "Missed collision",
-      "note": "The robot was hit at step 10, but only 4% of imagined futures had a collision.",
+      "note": "The robot was hit at step 7, but only 0% of imagined futures had a collision.",
       "state": {
         "shelves": [
           [
-            1,
-            6
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            2,
+            4,
             3
           ],
           [
-            2,
+            5,
+            6
+          ],
+          [
+            6,
             4
           ],
           [
-            2,
+            6,
             6
           ],
           [
-            3,
-            6
-          ],
-          [
-            4,
+            7,
             1
           ],
           [
-            4,
-            2
-          ],
-          [
-            4,
+            7,
             3
           ],
           [
-            6,
-            6
+            7,
+            4
           ],
           [
-            6,
-            8
-          ],
-          [
-            6,
-            9
-          ],
-          [
-            6,
-            10
-          ],
-          [
-            6,
-            11
+            7,
+            5
           ],
           [
             7,
@@ -479,7 +459,23 @@
           ],
           [
             8,
-            6
+            1
+          ],
+          [
+            8,
+            3
+          ],
+          [
+            8,
+            4
+          ],
+          [
+            9,
+            1
+          ],
+          [
+            9,
+            3
           ],
           [
             9,
@@ -487,78 +483,86 @@
           ],
           [
             9,
-            5
-          ],
-          [
-            9,
-            6
-          ],
-          [
-            9,
-            7
-          ],
-          [
-            9,
-            11
+            8
           ],
           [
             10,
-            10
+            1
+          ],
+          [
+            10,
+            3
+          ],
+          [
+            10,
+            8
+          ],
+          [
+            11,
+            3
+          ],
+          [
+            11,
+            8
+          ],
+          [
+            11,
+            11
           ]
         ],
         "robot": [
-          5,
-          3
-        ],
-        "goal": [
           0,
           9
+        ],
+        "goal": [
+          4,
+          1
         ],
         "forklifts": [
           {
             "id": 0,
             "pos": [
-              7,
-              8
+              6,
+              2
             ],
             "heading": "right"
           },
           {
             "id": 1,
             "pos": [
-              3,
-              4
+              5,
+              1
             ],
             "heading": "down"
           },
           {
             "id": 2,
             "pos": [
-              11,
-              8
+              8,
+              10
             ],
-            "heading": "up"
+            "heading": "left"
           }
         ]
       },
       "plan": [
+        3,
+        3,
         2,
-        2,
+        0,
+        0,
         0,
         1,
-        4,
-        3,
-        0,
-        2,
-        2,
-        2
+        1,
+        1,
+        0
       ],
-      "seed": 20
+      "seed": 487
     }
   ],
   "limitations": [
     "The model learned a small simulated warehouse, not a real one.",
-    "It cannot see how often forklifts turn. When the turn rate rises from 10% to 60%, step 1 forklift accuracy falls from 78% to 40%.",
-    "It samples each forklift separately, so imagined forklifts can overlap. 0.05% of imagined forklift positions were inside a shelf."
+    "It cannot see how often forklifts turn. When the turn rate rises from 10% to 60%, step 1 forklift accuracy falls from 80% to 37%.",
+    "It samples each forklift separately, so imagined forklifts can overlap. 0.02% of imagined forklift positions were inside a shelf."
   ]
 }
