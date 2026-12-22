@@ -2,6 +2,9 @@
 
 A small CNN learns how the warehouse changes from recorded runs. It never sees the simulator's rules.
 
+This page is a short summary. Details: [model architecture](../docs/04-model-architecture.md),
+[GPU training](../docs/05-gpu-training.md) and [evaluation](../docs/06-evaluation-and-results.md).
+
 | Item | Value |
 | --- | --- |
 | Training layouts | Seeds 0 to 3999, 5 runs each, up to 20 steps, 339,079 examples |
@@ -27,3 +30,10 @@ If PyTorch reports that it was compiled with NumPy 1.x, install `"numpy<2"` inst
 
 Seeds are fixed, so the data is identical every time. GPU training can differ slightly in the last digits.
 Scores are in `world_model/metrics.json`.
+
+To repeat the crash comparison between planners, install the packages in `requirements.txt` and run
+`python -m ml.compare_planners`. It takes a few minutes.
+
+The export and evaluation steps overwrite files in `world_model/`, so work on a copy if you want to keep the
+final models. The wording of some failure case notes in `metrics.json` was edited by hand after evaluation.
+The numbers were not changed.
