@@ -144,13 +144,15 @@ export default function Counterfactual({ sessionId, state, t, initialPlanA, repl
         />
       </div>
 
-      <button
-        className="btn primary"
-        onClick={handleSimulate}
-        disabled={loading || !sessionId}
-      >
-        {loading ? "Comparing..." : "Compare plans"}
-      </button>
+      <div className="cf-actions">
+        <button
+          className="btn primary"
+          onClick={handleSimulate}
+          disabled={loading || !sessionId}
+        >
+          {loading ? "Comparing..." : "Compare plans"}
+        </button>
+      </div>
 
       <div aria-live="polite">
         {result?.predicted.plans.map((plan, idx) => {

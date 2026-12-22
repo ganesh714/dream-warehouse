@@ -163,42 +163,40 @@ export default function Autopilot({
       : TOOLS.find((item) => item.id === tool).hint;
 
   return (
-    <div>
-      <div className="toolbar">
-        <div className="switch" role="group" aria-label="Scenario">
-          {scenarios.map((sc) => (
-            <button
-              key={sc.name}
-              aria-pressed={selectedScenario === sc.name}
-              onClick={() => onSelectScenario(sc.name)}
-              disabled={busy}
-              title={sc.description}
-            >
-              {SCENARIO_LABELS[sc.name] || sc.label}
-            </button>
-          ))}
-        </div>
+    <div className="autopilot-root">
+      <div className="switch" role="group" aria-label="Scenario">
+        {scenarios.map((sc) => (
+          <button
+            key={sc.name}
+            aria-pressed={selectedScenario === sc.name}
+            onClick={() => onSelectScenario(sc.name)}
+            disabled={busy}
+            title={sc.description}
+          >
+            {SCENARIO_LABELS[sc.name] || sc.label}
+          </button>
+        ))}
+      </div>
 
-        <div className="run-controls">
-          <span className="small">Move {t} of 60</span>
-          <button
-            className="btn primary"
-            onClick={onTogglePlay}
-            disabled={busy || (!isPlaying && status !== "running")}
-          >
-            {isPlaying ? "Pause" : "Play"}
-          </button>
-          <button
-            className="btn"
-            onClick={onStep}
-            disabled={isPlaying || busy || status !== "running"}
-          >
-            Step
-          </button>
-          <button className="btn" onClick={onReset} disabled={busy}>
-            Reset
-          </button>
-        </div>
+      <div className="run-controls">
+        <span className="small">Move {t} of 60</span>
+        <button
+          className="btn primary"
+          onClick={onTogglePlay}
+          disabled={busy || (!isPlaying && status !== "running")}
+        >
+          {isPlaying ? "Pause" : "Play"}
+        </button>
+        <button
+          className="btn"
+          onClick={onStep}
+          disabled={isPlaying || busy || status !== "running"}
+        >
+          Step
+        </button>
+        <button className="btn" onClick={onReset} disabled={busy}>
+          Reset
+        </button>
       </div>
 
       <div className="verdict" aria-live="polite">
