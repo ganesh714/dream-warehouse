@@ -4,7 +4,8 @@ export default function SurpriseMeter({ history = [], threshold = 0 }) {
   const recent = history.slice(-5);
   const avg = recent.length > 0 ? recent.reduce((a, b) => a + b, 0) / recent.length : 0;
   const latest = history.length > 0 ? history[history.length - 1] : 0;
-  const isHigh = avg > threshold;
+  const ready = recent.length === 5; // the threshold was measured on 5-move averages
+  const isHigh = ready && avg > threshold;
   const scaleMax = Math.max(threshold * 2, avg * 1.2, 1.0);
   const pct = Math.min(100, (avg / scaleMax) * 100);
 
@@ -31,6 +32,11 @@ export default function SurpriseMeter({ history = [], threshold = 0 }) {
           }}
         />
       </div>
+      {!ready && (
+        <div className="muted" style={{ fontSize: "0.82rem" }}>
+          Warming up: {recent.length} of 5 moves
+        </div>
+      )}
       {isHigh && (
         <div style={{ color: "#fca5a5", fontSize: "0.82rem", fontWeight: 600 }}>
           High surprise: reality is diverging from the world model.

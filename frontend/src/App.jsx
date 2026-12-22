@@ -23,8 +23,14 @@ export default function App() {
   const [error, setError] = useState("");
   const [replayPlan, setReplayPlan] = useState(null);
 
+  // Scenario whose turn rate applies, also after the judge moves the start or goal.
+  const [rateScenario, setRateScenario] = useState("clear_path");
+  const turnRate = scenarios.find((s) => s.name === rateScenario)?.turn_rate;
+
   const playingRef = useRef(false);
   playingRef.current = isPlaying;
+  const stateRef = useRef(null);
+  stateRef.current = state;
 
   const applyNewSession = useCallback((data, scenarioName) => {
     setIsPlaying(false);
@@ -36,6 +42,7 @@ export default function App() {
     setSurpriseHistory([]);
     setModelVersion(data.model_version);
     if (scenarioName) setSelectedScenario(scenarioName);
+    if (scenarioName && scenarioName !== "custom") setRateScenario(scenarioName);
   }, []);
 
   const loadScenario = useCallback(
@@ -70,11 +77,12 @@ export default function App() {
     if (!sessionId || status !== "running") return false;
     setError("");
     try {
+      const before = stateRef.current; // the futures were imagined from this state
       const res = await stepSession(sessionId);
       setT(res.t);
       setState(res.actual.state);
       setStatus(res.status);
-      setLastStep(res);
+      setLastStep({ ...res, before });
       setSurpriseHistory((prev) => [...prev, res.surprise]);
       return res.status === "running";
     } catch (err) {
@@ -113,6 +121,7 @@ export default function App() {
         seed: failureCase.seed ?? 1,
       });
       applyNewSession(data, "custom");
+      setRateScenario("clear_path"); // failure cases use the normal turn rate
       if (failureCase.plan && failureCase.plan.length > 0) {
         setReplayPlan(failureCase.plan);
         setTab("counterfactual");
@@ -184,6 +193,7 @@ export default function App() {
             lastStep={lastStep}
             surpriseHistory={surpriseHistory}
             surpriseThreshold={surpriseThreshold}
+            turnRate={turnRate}
             isPlaying={isPlaying}
             busy={busy}
             onStep={handleStep}
@@ -191,7 +201,10 @@ export default function App() {
             onReset={() =>
               loadScenario(selectedScenario === "custom" ? "clear_path" : selectedScenario)
             }
-            onStateUpdated={(newState) => setState(newState)}
+            onStateUpdated={(newState) => {
+              setState(newState);
+              setLastStep(null); // the old futures no longer match the edited grid
+            }}
             onSessionReplaced={applyNewSession}
             onError={setError}
           />

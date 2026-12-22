@@ -24,6 +24,7 @@ export default function Autopilot({
   lastStep,
   surpriseHistory,
   surpriseThreshold,
+  turnRate,
   isPlaying,
   busy,
   onStep,
@@ -60,7 +61,7 @@ export default function Autopilot({
         } else {
           nextState.goal = [row, col];
         }
-        const data = await resetSession({ state: nextState, seed: 1 });
+        const data = await resetSession({ state: nextState, seed: 1, turn_rate: turnRate });
         onSessionReplaced(data, "custom");
         return;
       }
@@ -217,7 +218,7 @@ export default function Autopilot({
                   ? `Risk: ${Math.round(imagined.collision_risk * 100)}% · Step ${futureStep}/${maxHorizon}`
                   : "Waiting for step"
               }
-              state={state}
+              state={lastStep?.before || state}
               mode="imagination"
               imagined={imagined}
               futureStep={futureStep}
@@ -238,14 +239,15 @@ export default function Autopilot({
                 </strong>
               </div>
               <div className="muted" style={{ marginTop: "0.5rem", fontSize: "0.8rem" }}>
-                Model Uncertainty (steps 1–{maxHorizon})
+                Model uncertainty (steps 1–{maxHorizon}), highest{" "}
+                {Math.max(0, ...(imagined?.uncertainty || [])).toFixed(3)}, full bar = 0.20
               </div>
               <div className="uncertainty-bars">
                 {(imagined?.uncertainty || [0]).map((u, idx) => (
                   <div key={idx} className="unc-col" title={`Step ${idx + 1}: ${u.toFixed(3)}`}>
                     <div
                       className={`unc-bar ${idx + 1 === futureStep ? "selected" : ""}`}
-                      style={{ height: `${Math.max(8, Math.round(u * 100))}%` }}
+                      style={{ height: `${Math.min(100, Math.max(4, Math.round((u / 0.2) * 100)))}%` }}
                     />
                   </div>
                 ))}
