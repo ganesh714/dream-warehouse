@@ -283,3 +283,218 @@ select:disabled {
   gap: 24px;
   align-items: start;
 }
+
+.verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 16px;
+  margin: 20px 0 12px;
+}
+
+.verdict h1,
+.verdict h2 {
+  font: 600 40px/44px var(--condensed);
+}
+
+.verdict .goal {
+  color: var(--goal);
+}
+
+.verdict .danger,
+.alarm {
+  color: var(--danger);
+}
+
+.side {
+  display: grid;
+  gap: 32px;
+}
+
+/* Look ahead and model disagreement */
+input[type="range"] {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 0 0 8px;
+  background: none;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  border: 1px solid var(--night-soft);
+  border-radius: 4px;
+  /* hard stop, not a blend: amber up to the thumb */
+  background: linear-gradient(var(--fork) 0 0) left / var(--fill, 0%) 100% no-repeat var(--night-line);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--fork);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border: 1px solid var(--night-soft);
+  border-radius: 4px;
+  background: var(--night-line);
+}
+
+input[type="range"]::-moz-range-progress {
+  height: 6px;
+  border-radius: 4px;
+  background: var(--fork);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fork);
+}
+
+.disagreement {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 32px;
+  margin-top: 8px;
+}
+
+.disagreement span {
+  flex: 1;
+  background: var(--robot-night);
+}
+
+.disagreement .selected {
+  background: var(--fork);
+}
+
+/* Floor tools */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.tool {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  transition: border-color 120ms;
+}
+
+.tool:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.tool[aria-pressed="true"] {
+  padding: 0 9px;
+  border: 2px solid var(--ink);
+}
+
+.heading-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+select {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+/* Options and surprise */
+.options {
+  margin-top: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.options-empty {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.option {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 44px;
+  gap: 4px 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.option.chosen {
+  font-weight: 600;
+}
+
+.option-risk {
+  text-align: right;
+}
+
+.option-detail {
+  grid-column: 2 / -1;
+  font-weight: 400;
+}
+
+.bar {
+  height: 12px;
+  background: var(--track);
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--ink-soft);
+}
+
+.bar-fill.danger {
+  background: var(--danger);
+}
+
+.surprise-values {
+  margin-top: 8px;
+}
+
+.surprise-values > :first-child {
+  font: 600 32px/36px var(--condensed);
+}
+
+.surprise-bar {
+  position: relative;
+  height: 20px;
+  margin: 4px 0 8px;
+  background: var(--track);
+}
+
+.surprise-bar .bar-fill:not(.danger) {
+  background: var(--ink);
+}
+
+.surprise-limit {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--danger);
+}

@@ -3,50 +3,29 @@ import React from "react";
 export default function SurpriseMeter({ history = [], threshold = 0 }) {
   const recent = history.slice(-5);
   const avg = recent.length > 0 ? recent.reduce((a, b) => a + b, 0) / recent.length : 0;
-  const latest = history.length > 0 ? history[history.length - 1] : 0;
   const ready = recent.length === 5; // the threshold was measured on 5-move averages
   const isHigh = ready && avg > threshold;
-  const scaleMax = Math.max(threshold * 2, avg * 1.2, 1.0);
-  const pct = Math.min(100, (avg / scaleMax) * 100);
+  const scaleMax = threshold * 2 || 1;
+
+  let note = "Average of the last 5 moves. Reality matches the model.";
+  if (!ready) note = `Warming up, ${recent.length} of 5 moves`;
+  else if (isHigh) note = "Reality no longer matches what the model learned.";
 
   return (
-    <div className="card">
-      <div className="grid-card-header">
-        <h3>Surprise Meter</h3>
-        <span className="muted">Avg last 5 moves</span>
+    <section>
+      <h2>Surprise</h2>
+      <div className="section-head surprise-values">
+        <span>{avg.toFixed(2)}</span>
+        <span className="small">Alarm at {threshold.toFixed(2)}</span>
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <strong style={{ fontSize: "1.25rem", color: isHigh ? "#fca5a5" : "#e2e8f0" }}>
-          {avg.toFixed(3)}
-        </strong>
-        <span className="muted">
-          Latest: {latest.toFixed(3)} · Threshold: {threshold.toFixed(3)}
-        </span>
-      </div>
-      <div className="meter-track">
+      <div className="surprise-bar">
         <div
-          className="meter-fill"
-          style={{
-            width: `${pct}%`,
-            backgroundColor: isHigh ? "#ef4444" : "#38bdf8",
-          }}
+          className={isHigh ? "bar-fill danger" : "bar-fill"}
+          style={{ width: `${Math.min(100, (avg / scaleMax) * 100)}%` }}
         />
+        <div className="surprise-limit" style={{ left: `${(threshold / scaleMax) * 100}%` }} />
       </div>
-      {!ready && (
-        <div className="muted" style={{ fontSize: "0.82rem" }}>
-          Warming up: {recent.length} of 5 moves
-        </div>
-      )}
-      {isHigh && (
-        <div style={{ color: "#fca5a5", fontSize: "0.82rem", fontWeight: 600 }}>
-          High surprise: reality is diverging from the world model.
-        </div>
-      )}
-      {recent.length > 0 && (
-        <div className="muted" style={{ marginTop: "0.35rem", fontSize: "0.78rem" }}>
-          Last {recent.length}: {recent.map((v) => v.toFixed(2)).join(" · ")}
-        </div>
-      )}
-    </div>
+      <p className={isHigh ? "small alarm" : "small"}>{note}</p>
+    </section>
   );
 }

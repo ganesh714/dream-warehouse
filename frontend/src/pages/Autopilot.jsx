@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { resetSession, sendConflict } from "../api";
+import { ACTIONS, percent } from "../actions";
 import GridCanvas, { findMismatches } from "../components/GridCanvas";
 import MovePanel from "../components/MovePanel";
 import SurpriseMeter from "../components/SurpriseMeter";
@@ -13,13 +14,49 @@ const SCENARIO_LABELS = {
 };
 
 const TOOLS = [
-  { id: "inspect", label: "View only" },
-  { id: "block", label: "Block / Unblock" },
-  { id: "add_forklift", label: "Add Forklift" },
-  { id: "turn_forklift", label: "Turn Forklift" },
-  { id: "place_start", label: "Place Start" },
-  { id: "place_goal", label: "Place Goal" },
+  { id: "inspect", label: "View only", hint: "Choose a tool, then click the floor." },
+  { id: "block", label: "Block cell", hint: "Click an empty cell to block it, or a shelf to remove it." },
+  { id: "add_forklift", label: "Add forklift", hint: "Choose a heading, then click an empty cell." },
+  { id: "turn_forklift", label: "Turn forklift", hint: "Click a forklift to turn it 90 degrees clockwise." },
+  { id: "place_start", label: "Move start", hint: "Click an empty cell. The robot starts a new run from there." },
+  { id: "place_goal", label: "Move goal", hint: "Click an empty cell to put the goal there and start a new run." },
 ];
+
+/** The robot's decision in words, only from data in the last step. */
+function getVerdict(status, t, lastStep) {
+  const candidates = lastStep?.candidates || [];
+  const chosen = candidates[lastStep?.chosen];
+
+  if (status === "goal") return { text: `Goal reached in ${t} moves`, tone: "goal" };
+  if (status === "collision") {
+    return {
+      text: `Hit by a forklift at move ${t}`,
+      detail: chosen && `${percent(chosen.collision_risk)} risk was predicted for this move.`,
+      tone: "danger",
+    };
+  }
+  if (status === "timeout") {
+    return { text: "Stopped after 60 moves", detail: "The robot did not reach the goal in time." };
+  }
+  if (!chosen) {
+    return { text: "Ready to go", detail: "Press Play to watch the robot plan each move." };
+  }
+
+  // On a tie, name an option the robot did not take.
+  const riskiest = candidates.reduce((worst, cand) =>
+    cand.collision_risk > worst.collision_risk ||
+    (cand.collision_risk === worst.collision_risk && worst === chosen)
+      ? cand
+      : worst
+  );
+  return {
+    text: `${ACTIONS[chosen.actions[0]].verdict}, ${percent(chosen.collision_risk)} risk`,
+    detail:
+      riskiest.collision_risk > 0
+        ? `${ACTIONS[riskiest.actions[0]].gerund} had a ${percent(riskiest.collision_risk)} chance of a collision.`
+        : "No option had a predicted collision.",
+  };
+}
 
 export default function Autopilot({
   scenarios,
@@ -117,6 +154,14 @@ export default function Autopilot({
 
   const mismatches = findMismatches(lastStep?.predicted_next, state);
 
+  const uncertainty = imagined?.uncertainty || [];
+  const verdict = getVerdict(status, t, lastStep);
+  const hint = isPlaying
+    ? "Press Pause to change the floor."
+    : mismatches.length
+      ? "Solid box: where it really went. Dashed box: where the model expected it."
+      : TOOLS.find((item) => item.id === tool).hint;
+
   return (
     <div>
       <div className="toolbar">
@@ -156,38 +201,9 @@ export default function Autopilot({
         </div>
       </div>
 
-      <div className="card controls-bar" style={{ padding: "0.65rem 0.9rem" }}>
-        <div className="btn-group">
-          <span className="muted" style={{ fontWeight: 600 }}>
-            Edit Grid:
-          </span>
-          {TOOLS.map((item) => (
-            <button
-              key={item.id}
-              className={`btn ${tool === item.id ? "active-tool" : ""}`}
-              onClick={() => setTool(item.id)}
-              disabled={isPlaying}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        {tool === "add_forklift" && (
-          <div className="btn-group">
-            <span className="muted">Heading:</span>
-            <select
-              className="select-input"
-              value={heading}
-              onChange={(e) => setHeading(e.target.value)}
-            >
-              <option value="up">up</option>
-              <option value="down">down</option>
-              <option value="left">left</option>
-              <option value="right">right</option>
-            </select>
-          </div>
-        )}
+      <div className="verdict" aria-live="polite">
+        <h1 className={verdict.tone}>{verdict.text}</h1>
+        {verdict.detail && <p className="lead">{verdict.detail}</p>}
       </div>
 
       <div className="autopilot">
@@ -218,7 +234,26 @@ export default function Autopilot({
               value={futureStep}
               onChange={(e) => setFutureStep(Number(e.target.value))}
               disabled={!imagined}
+              style={{ "--fill": `${((futureStep - 1) / Math.max(1, maxHorizon - 1)) * 100}%` }}
             />
+            <div className="section-head small">
+              <span>Model disagreement by step</span>
+              {uncertainty.length > 0 && (
+                <span>
+                  Highest {Math.max(...uncertainty).toFixed(3)}
+                </span>
+              )}
+            </div>
+            <div className="disagreement" aria-hidden="true">
+              {uncertainty.map((u, idx) => (
+                <span
+                  key={idx}
+                  className={idx + 1 === futureStep ? "selected" : ""}
+                  style={{ height: `${Math.min(100, Math.max(8, (u / 0.05) * 100))}%` }}
+                  title={`Step ${idx + 1}: ${u.toFixed(3)}`}
+                />
+              ))}
+            </div>
           </GridCanvas>
           <GridCanvas
             title="Real"
@@ -234,10 +269,36 @@ export default function Autopilot({
             predictedNext={lastStep?.predicted_next || null}
             collided={status === "collision"}
             onCellClick={handleCellClick}
-          />
+          >
+            <div className="tools" role="group" aria-label="Floor tools">
+              {TOOLS.map((item) => (
+                <button
+                  key={item.id}
+                  className="tool"
+                  aria-pressed={tool === item.id}
+                  onClick={() => setTool(item.id)}
+                  disabled={isPlaying}
+                >
+                  {item.label}
+                </button>
+              ))}
+              {tool === "add_forklift" && (
+                <label className="heading-field small">
+                  Heading
+                  <select value={heading} onChange={(e) => setHeading(e.target.value)}>
+                    <option value="up">Up</option>
+                    <option value="down">Down</option>
+                    <option value="left">Left</option>
+                    <option value="right">Right</option>
+                  </select>
+                </label>
+              )}
+            </div>
+            <p className="small">{hint}</p>
+          </GridCanvas>
         </div>
 
-        <div className="side-stack">
+        <div className="side">
           <MovePanel candidates={lastStep?.candidates || []} chosen={lastStep?.chosen ?? null} />
           <SurpriseMeter history={surpriseHistory} threshold={surpriseThreshold} />
         </div>
