@@ -1,10 +1,10 @@
 # 9. API reference
 
-[Back to all documents](../README.md#documentation)
+[Documentation index](../README.md#documentation)
 
-All requests and answers use JSON. While the server runs, FastAPI also offers an interactive page at `/docs`.
+All requests and responses use JSON. An interactive API description is available at `/docs` on the running service.
 
-## Basics
+## Data formats
 
 | Item | Values |
 | --- | --- |
@@ -13,7 +13,7 @@ All requests and answers use JSON. While the server runs, FastAPI also offers an
 | Heading | `"up"`, `"down"`, `"left"`, `"right"` |
 | Status | `running`, `goal`, `collision`, `timeout` |
 
-**A state**
+**Environment state**
 
 ```json
 {
@@ -29,18 +29,18 @@ All requests and answers use JSON. While the server runs, FastAPI also offers an
 | Method and path | Purpose |
 | --- | --- |
 | `GET /health` | Status and model version |
-| `GET /scenarios` | The three scenarios |
-| `GET /metrics` | All test scores |
-| `POST /reset` | Start a run |
-| `POST /step` | Imagine, decide and play one move |
-| `POST /conflict` | Edit the floor |
-| `POST /counterfactual` | Compare one or two plans |
+| `GET /scenarios` | Reference scenarios |
+| `GET /metrics` | Evaluation results |
+| `POST /reset` | Create a session |
+| `POST /step` | Predict, select and execute one move |
+| `POST /conflict` | Change the environment |
+| `POST /counterfactual` | Evaluate one or two plans |
 
 ### POST /reset
 
-Send a scenario name (`clear_path`, `busy_crossing`, `erratic`) or your own `state`.
+Creates a session from a reference scenario (`clear_path`, `busy_crossing`, `erratic`) or a custom `state`.
 
-| Field | Needed | Default |
+| Field | Required | Default |
 | --- | --- | --- |
 | `scenario` or `state` | No | `clear_path` |
 | `seed` | No | `1` |
@@ -50,7 +50,7 @@ Send a scenario name (`clear_path`, `busy_crossing`, `erratic`) or your own `sta
 {"scenario": "busy_crossing"}
 ```
 
-Answer: `session_id`, `state`, `t` and `model_version`.
+Response: `session_id`, `state`, `t` and `model_version`.
 
 ### POST /step
 
@@ -58,60 +58,60 @@ Answer: `session_id`, `state`, `t` and `model_version`.
 {"session_id": "ab12cd34ef56"}
 ```
 
-| Field in the answer | Meaning |
+| Response field | Description |
 | --- | --- |
-| `t` | Moves played so far |
-| `candidates` | Every option with `actions`, `steps_to_goal`, `collision_risk` and `score` |
-| `chosen` | Position of the chosen option in that list |
-| `imagined` | The chosen plan with its 20 futures |
-| `predicted_next` | Most common predicted position after this move |
-| `actual` | Real `state`, `collision` and `reached_goal` |
-| `surprise` | How unlikely the real result was |
+| `t` | Number of executed moves |
+| `candidates` | All evaluated plans with `actions`, `steps_to_goal`, `collision_risk` and `score` |
+| `chosen` | Index of the selected plan |
+| `imagined` | Selected plan with its 20 predicted futures |
+| `predicted_next` | Most frequent predicted positions after the move |
+| `actual` | Actual `state`, `collision` and `reached_goal` |
+| `surprise` | Surprise value of the actual outcome |
 | `status` | Status after the move |
 
 ### POST /conflict
 
-| `type` | Also send | Effect |
+| `type` | Additional fields | Effect |
 | --- | --- | --- |
 | `block` | `pos` | Adds a shelf |
 | `unblock` | `pos` | Removes a shelf |
-| `add_forklift` | `pos`, `heading` | Adds a forklift, up to 4 |
+| `add_forklift` | `pos`, `heading` | Adds a forklift, maximum of four |
 | `turn_forklift` | `id`, `heading` | Changes its heading |
 
 ```json
 {"session_id": "ab12cd34ef56", "type": "block", "pos": [4, 7]}
 ```
 
-Answer: the new `state`.
+Response: the updated `state`.
 
 ### POST /counterfactual
 
-One or two plans with 1 to 10 actions each.
+Evaluates one or two plans with 1 to 10 actions each.
 
 ```json
 {"session_id": "ab12cd34ef56", "plans": [[3, 1, 3], [4, 1, 3, 3]]}
 ```
 
-Answer: `predicted` (futures and risk for each plan) and `actual` (the real run of each plan). The session does not change.
+Response: `predicted` with futures and risk per plan, and `actual` with the simulator run per plan. The session is not modified.
 
-**One future or real run**
+**Structure of a predicted future or simulator run**
 
 | Field | Meaning |
 | --- | --- |
 | `robot` | Position after each action |
-| `forklifts` | The same for each forklift, by id |
+| `forklifts` | Positions of each forklift after each action, by id |
 | `collision_step` | Index of the first collision, starting at 0, or `null` |
-| `goal_step` | Index when the goal was reached, or `null` |
+| `goal_step` | Index of the step at which the goal is reached, or `null` |
 
-Each predicted plan also has `uncertainty`: the model disagreement for each step, from 0 to 1.
+Each predicted plan also contains `uncertainty`, the model disagreement per step in the range 0 to 1.
 
 ## Errors
 
-| Code | When |
+| Status | Condition |
 | --- | --- |
-| `400` | The request makes no sense, for example a cell that is in use, or a finished run |
-| `404` | The session does not exist, for example after a server restart |
-| `422` | A field is missing or has the wrong type |
+| `400` | Invalid operation, for example an occupied cell or a completed run |
+| `404` | Unknown session, for example after a restart of the service |
+| `422` | Missing field or invalid data type |
 
 ```json
 {"detail": "Cannot block cell: goal can no longer be reached"}

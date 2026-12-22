@@ -1,8 +1,8 @@
 # 7. CRISP-DM process
 
-[Back to all documents](../README.md#documentation)
+[Documentation index](../README.md#documentation)
 
-CRISP-DM (Cross-Industry Standard Process for Data Mining) is a widely used way to organise data and AI projects. It has six phases, and teams often go back to an earlier phase when they learn something new.
+The project follows CRISP-DM (Cross-Industry Standard Process for Data Mining), an iterative methodology with six phases.
 
 ```mermaid
 flowchart LR
@@ -11,89 +11,84 @@ flowchart LR
     P <--> M["4. Modeling"]
     M --> E["5. Evaluation"]
     E --> G["6. Deployment"]
-    E -.->|"what we learned"| B
+    E -.->|"iteration"| B
 ```
 
-## Phase 1: Business understanding
+## 7.1 Business understanding
 
-| Question | Answer |
+| Aspect | Description |
 | --- | --- |
-| **Problem** | A robot that only reacts can drive into the path of a forklift |
-| **Goal** | Predict possible futures and choose a safer move |
-| **Users** | Hackathon judges now. Warehouse robot teams as a possible real use |
-| **Success for the model** | Better than simple baselines in warehouses it has never seen |
-| **Success for the robot** | Fewer collisions than planning without the model |
-| **Constraints** | 25 hours, live app on a CPU, shared training hardware for model building only |
+| Problem | Reactive robots cannot anticipate forklift movements |
+| Objective | Predict possible futures and select safer actions |
+| Potential users | Developers and operators of warehouse robots |
+| Success criterion, model | Higher accuracy than simple baselines on unseen layouts |
+| Success criterion, system | Fewer collisions than planning without prediction |
+| Constraints | 25-hour development period, inference on a standard CPU |
+| Main risk | Dependence of predictions on the simulator. Mitigated by strict separation of model and simulator |
 
-**Main risk:** building a simulator demo that only looks like AI. We avoided it by keeping the model and the simulator strictly apart.
+## 7.2 Data understanding
 
-## Phase 2: Data understanding
-
-| Topic | Finding |
+| Aspect | Finding |
 | --- | --- |
-| **Source** | Our own simulator. No personal or outside data |
-| **Size** | 339,079 training examples from 4,000 warehouses |
-| **Randomness** | A forklift with a free way ahead turns 10% of the time, so 100% accuracy is impossible |
-| **Rare events** | Only 1.5% of steps contain a collision, even with extra close starts |
-| **Hidden information** | The turn rate is not visible in the state |
+| Source | Project simulator, no external or personal data |
+| Volume | 339,079 training examples from 4,000 layouts |
+| Randomness | Forklifts with a free path turn in 10% of steps, which limits the achievable accuracy |
+| Class imbalance | Collisions occur in 1.5% of steps |
+| Unobserved variable | The turn rate is not part of the state |
 
-Details: [Simulator and dataset](03-simulator-and-dataset.md)
+Reference: [Simulator and dataset](03-simulator-and-dataset.md)
 
-## Phase 3: Data preparation
+## 7.3 Data preparation
 
-- Split by warehouse, so test layouts are really new.
-- Checked automatically that no layout appears in training and testing.
-- Started about half of the runs with forklifts near one, to get more close meetings.
-- Turned each state into 23 grids, with a wall border around the floor.
-- Used the same conversion code for training and for the live app.
+- Separation of training, validation and test sets by layout, with automatic verification
+- Increased share of close encounters between robot and forklifts
+- Encoding of each state as 23 grid channels with a wall border
+- Shared encoding module for training and inference
 
-## Phase 4: Modeling
+## 7.4 Modeling
 
-| Decision | Choice |
+| Decision | Selected approach |
 | --- | --- |
-| **Type** | Convolutional network, because movement is local |
-| **Output** | Probabilities for positions and headings |
-| **Size** | 44,209 parameters, small enough for a CPU |
-| **Doubt** | Five networks with different random starts |
-| **Training** | 30 epochs on an NVIDIA B200 |
+| Model type | Convolutional network, suited to local movement patterns |
+| Output | Probability distributions over positions and headings |
+| Size | 44,209 parameters, suitable for CPU inference |
+| Uncertainty | Ensemble of five networks |
+| Training | 30 epochs with validation-based model selection |
 
-Details: [Model architecture](04-model-architecture.md) and [Model building](05-model-building.md)
+References: [Model architecture](04-model-architecture.md), [Model building](05-model-building.md)
 
-## Phase 5: Evaluation
+## 7.5 Evaluation
 
-| Success criterion | Result | Met? |
+| Criterion | Result | Status |
 | --- | --- | --- |
-| Better than "no change" | 80.1% against 1.7%, one step ahead | Yes |
-| Better than "straight line" | Better at all 10 steps, in accuracy and distance | Yes |
-| Close to the best possible | 80.1% against 80.5%, one step ahead | Yes |
-| Honest risk values | 16.9% predicted, 17.0% real, on average | Yes |
-| Fewer collisions | 6.5%, against 30% without prediction | Yes |
+| Accuracy above the no-change baseline | 80.1% compared with 1.7%, one step ahead | Met |
+| Accuracy above the straight-line baseline | Higher at all 10 steps | Met |
+| Proximity to the estimated upper limit | 80.1% compared with 80.5%, one step ahead | Met |
+| Average collision risk consistent with outcomes | 16.9% predicted, 17.0% observed | Met |
+| Reduced collision rate | 6.5% compared with 30% without prediction | Met |
 
-**Reviewing our own method:** our first distance score used the most common cell as the guess, which was unfair to any method that predicts several outcomes. We changed it to the middle position, for the world model and for "best possible" alike.
+Reference: [Evaluation and results](06-evaluation-and-results.md)
 
-Details: [Evaluation and results](06-evaluation-and-results.md)
+## 7.6 Deployment
 
-## Phase 6: Deployment
+- Networks exported to ONNX and verified against the original implementation
+- Single container for API, interface, planner and models
+- Automated tests for local and deployed instances
+- Surprise indicator for the detection of changed forklift behaviour
 
-- Exported to ONNX and checked against PyTorch.
-- One Docker container with the API, the app and the models.
-- Tests for the simulator, the model format and the API. The API test also runs against a live address.
-- The surprise meter works as simple monitoring: it shows when the world no longer matches the training data.
+Reference: [Setup and deployment](10-setup-and-deployment.md)
 
-Details: [Setup and deployment](10-setup-and-deployment.md)
+## 7.7 Iterations
 
-## What each round taught us
-
-| We noticed | We changed |
+| Finding | Resulting change |
 | --- | --- |
-| One quick model was already close to the best possible | Kept the network small and spent the time on five networks and the app |
-| Five networks made each move slower | Calculated repeated situations only once. Same results, about twice as fast |
-| The Imagined floor started from the wrong moment | It now always shows the state before the move |
-| The surprise alarm could switch on after one move | It now waits for 5 moves, like the test that set its limit |
+| A single small network was already close to the upper limit | Network size retained, effort directed to uncertainty and application |
+| The ensemble increased the decision time | Repeated calculations removed, decision time reduced by about half with identical results |
+| The most frequent cell is not a suitable estimate for distance error | Median position used for the world model and the upper limit |
 
-## Next steps
+## 7.8 Future work
 
-1. Learn the turn rate from recent movements, so the model can adapt to erratic forklifts.
-2. Let the planner try more routes, not only shortest paths.
-3. Predict forklifts together, so they cannot overlap.
-4. Test with recorded movements from a real warehouse.
+1. Estimation of the turn rate from recent movements
+2. Evaluation of alternative routes in addition to shortest paths
+3. Joint prediction of all forklifts
+4. Validation with recorded movements from a real warehouse

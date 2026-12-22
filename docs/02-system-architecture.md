@@ -1,182 +1,178 @@
 # 2. System architecture
 
-[Back to all documents](../README.md#documentation)
+[Documentation index](../README.md#documentation)
 
-## 2.1 The big picture
+## 2.1 High-level architecture
 
-There are two separate phases. **Model building** happens once, before the app goes live. **The live app** runs all the time, on a CPU. The only things that pass from one to the other are the exported networks and their scores.
+The system is divided into an offline phase and an online phase. In the offline phase, the world model is trained and evaluated. In the online phase, the application uses the exported networks on a standard CPU.
 
 ```mermaid
 flowchart TB
-    subgraph OFF["Model building phase (done once)"]
-        SIM1["Simulator"] --> DATA["Recorded runs"]
-        DATA --> TRAIN["Train 5 networks"]
+    subgraph OFF["Offline phase: model building"]
+        SIM1["Simulator"] --> DATA["Recorded transitions"]
+        DATA --> TRAIN["Training of 5 networks"]
         TRAIN --> EXPORT["Export to ONNX"]
-        EXPORT --> EVAL["Test on unseen warehouses"]
+        EXPORT --> EVAL["Evaluation on<br/>held-out layouts"]
     end
-    subgraph ON["Live app (CPU, always running)"]
-        UI["React app"] <-->|"JSON over HTTP"| API["FastAPI backend"]
+    subgraph ON["Online phase: application"]
+        UI["React application"] <-->|"JSON over HTTP"| API["FastAPI service"]
         API --> PLAN["Planner"]
-        PLAN -->|"What could happen?"| WM["World model"]
-        API -->|"What really happens?"| SIM2["Simulator"]
+        PLAN -->|"prediction"| WM["World model"]
+        API -->|"actual outcome"| SIM2["Simulator"]
     end
-    EXPORT ==>|"model_0 to model_4.onnx"| WM
+    EXPORT ==>|"ONNX networks"| WM
     EVAL ==>|"metrics.json"| API
 ```
 
-## 2.2 The most important rule
+## 2.2 Separation of prediction and outcome
 
-> **Predictions come only from the world model. Reality comes only from the simulator.**
+> Predictions are produced only by the world model. Actual outcomes are produced only by the simulator.
 
-If the app used the simulator to predict, the AI would be fake. Three things keep them apart:
+This separation ensures that the reported prediction quality reflects the learned model:
 
-- `imagine()` never calls the simulator's `step()` or `run()`. It shares only the *definition* of a collision (`is_collision()`), which compares positions.
-- The model never receives the turn rate or the random seed of the real run.
-- The random numbers for imagined futures are separate from those of the real run.
+- The prediction function `imagine()` does not call the simulation functions `step()` or `run()`. Only the definition of a collision is shared.
+- The turn rate and the random seed of a run are not provided to the model.
+- Predicted futures and actual runs use independent random numbers.
 
 ## 2.3 Components
 
 | Component | Technology | Responsibility |
 | --- | --- | --- |
-| **Frontend** `frontend/` | React 19, Vite, HTML canvas | Shows both floors, takes input, draws charts |
-| **API** `backend/main.py` | FastAPI | Endpoints, errors, serves the built frontend |
-| **Sessions** `backend/sessions.py` | Python, in memory | State of each run, input checks, floor edits |
-| **Planner** `backend/planner.py` | Python | Builds plans, scores them, picks a move |
-| **Scenarios** `backend/scenarios.py` | Python | Three fixed starting points |
-| **World model** `world_model/` | ONNX Runtime, NumPy | `imagine()` and `surprise()` |
-| **Simulator** `sim/warehouse.py` | Python, NumPy | Movement rules, random events, collisions |
+| Frontend, `frontend/` | React 19, Vite, HTML canvas | Visualisation and user input |
+| Service, `backend/main.py` | FastAPI | Endpoints, error handling, delivery of the frontend |
+| Sessions, `backend/sessions.py` | Python | Run state, input validation, environment changes |
+| Planner, `backend/planner.py` | Python | Plan generation, scoring and action selection |
+| Scenarios, `backend/scenarios.py` | Python | Definition of the reference scenarios |
+| World model, `world_model/` | ONNX Runtime, NumPy | Prediction, uncertainty and surprise |
+| Simulator, `sim/warehouse.py` | Python, NumPy | Movement rules, random events, collisions |
 
-FastAPI serves both the API and the built React files, so there is one address and one process to deploy.
-
-## 2.4 What happens in one Autopilot move
+## 2.4 Decision process
 
 ```mermaid
 sequenceDiagram
-    actor J as Judge
-    participant F as React app
-    participant B as Backend
+    actor U as User
+    participant F as Frontend
+    participant B as Service
     participant P as Planner
     participant W as World model
     participant S as Simulator
-    J->>F: Press Step
+    U->>F: Step
     F->>B: POST /step
     B->>P: Current state
-    P->>P: Build up to 5 plans of up to 8 steps
+    P->>P: Generate up to 5 plans
     P->>W: imagine(state, plans)
-    W-->>P: 20 futures and a risk for each plan
+    W-->>P: 20 futures and risk per plan
     P-->>B: Plan with the lowest score
     B->>S: step(state, first action)
-    S-->>B: What really happened
-    B->>W: surprise(state, action, real result)
+    S-->>B: Actual next state
+    B->>W: surprise(state, action, next state)
     W-->>B: Surprise value
-    B-->>F: Options, futures, prediction, reality
-    F-->>J: Both floors, decision sentence, surprise
+    B-->>F: Options, futures and outcome
+    F-->>U: Updated view
 ```
 
-The robot plays **only the first action** of the best plan. Then it looks at the new situation and plans again. This is called receding-horizon planning. It lets the robot correct itself when a forklift does something unexpected.
+Only the first action of the selected plan is executed. The process is repeated from the resulting state. This approach, known as receding-horizon planning, allows the robot to respond to unexpected events.
 
-### How the planner decides
+### Plan scoring
 
 ```
-score = steps to goal + 10 x collision risk        (the lowest score wins)
+score = steps to goal + 10 x collision risk
 ```
 
-- For each possible first move, the plan continues along the shortest path to the goal.
-- 10% extra risk costs the same as 1 extra step.
-- Ties are settled in a fixed order: up, down, left, right, wait.
+The plan with the lowest score is selected. Each plan consists of one possible first action, followed by the shortest path to the goal, with a maximum length of 8 steps. An additional risk of 10% is equivalent to one additional step. Equal scores are resolved in the order up, down, left, right, wait.
 
-**Real example** (Busy crossing, move 8):
+**Example:** scenario Busy crossing, move 8
 
-| Option | Steps to goal | Risk | Score |
+| First action | Steps to goal | Collision risk | Score |
 | --- | --- | --- | --- |
 | Up | 14 | 25% | 16.5 |
 | Down | 12 | 25% | 14.5 |
 | Right | 12 | 95% | 21.5 |
 | **Wait** | 13 | 10% | **14.0** |
 
-The robot waits. Down was one of the shortest routes, and following it would have ended in a collision on the second step.
+The robot waits. Following the shortest path through the lower cell would have resulted in a collision at the second step.
 
-## 2.5 What happens in a "What if?" comparison
+## 2.5 Counterfactual analysis
 
 ```mermaid
 sequenceDiagram
-    actor J as Judge
-    participant B as Backend
+    actor U as User
+    participant B as Service
     participant W as World model
     participant S as Simulator
-    J->>B: Plan A and Plan B
-    B->>W: imagine(state, both plans)
-    W-->>B: Predicted futures for A and B
-    B->>S: run(state, plan A, same seed)
-    B->>S: run(state, plan B, same seed)
-    S-->>B: Two real results
-    B-->>J: Predicted and real, side by side
-    Note over B: The Autopilot run does not change
+    U->>B: Plan A and plan B
+    B->>W: imagine(state, plans)
+    W-->>B: Predicted futures
+    B->>S: run(state, plan A, seed)
+    S-->>B: Actual outcome A
+    B->>S: run(state, plan B, seed)
+    S-->>B: Actual outcome B
+    B-->>U: Predictions and outcomes
 ```
 
-**Why the comparison is fair:** all random events of a run are created in advance from one seed. Both plans get the same random numbers at the same steps, so the only planned difference is the robot's actions. Forklifts can still react differently, because they may stop when the robot is in front of them.
+All random events of a run are derived from one seed. Both plans are therefore evaluated under identical random events, and differences between the outcomes result from the robot's actions. The active run is not modified.
 
-## 2.6 Life of a session
+## 2.6 Session lifecycle
 
 ```mermaid
 stateDiagram-v2
     [*] --> running: POST /reset
     running --> running: POST /step
-    running --> running: POST /conflict (edit the floor)
-    running --> goal: Robot reaches the goal
-    running --> collision: Forklift hits the robot
-    running --> timeout: 60 moves played
+    running --> running: POST /conflict
+    running --> goal: goal reached
+    running --> collision: collision detected
+    running --> timeout: 60 moves
     goal --> [*]
     collision --> [*]
     timeout --> [*]
 ```
 
-A session holds the state, the seed, the number of moves played, the turn rate, the status and the prepared random numbers.
+A session contains the environment state, seed, number of executed moves, turn rate, status and the random events of the run.
 
-## 2.7 Deployment
+## 2.7 Deployment view
 
 ```mermaid
 flowchart LR
-    USER["Browser"] -->|HTTPS| HOST["Hosting service"]
-    subgraph IMG["One Docker container"]
-        UV["Uvicorn, 1 process"] --> FA["FastAPI"]
-        FA --> ST["Built React files"]
+    USER["Browser"] -->|HTTPS| UV
+    subgraph IMG["Container"]
+        UV["Uvicorn"] --> FA["FastAPI"]
+        FA --> ST["Frontend files"]
         FA --> MO["ONNX networks"]
         FA --> SI["Simulator"]
     end
-    HOST --> UV
 ```
 
-| Need | Value |
+| Resource | Requirement |
 | --- | --- |
-| Memory | About 120 MB measured |
-| Processor | About 0.2 seconds of CPU time per move with 4 forklifts |
-| Database | None. The app stores no user data |
+| Memory | About 120 MB (measured) |
+| CPU | About 0.2 seconds of processor time per move with four forklifts |
+| Database | Not required |
+| Processes | One, because sessions are held in memory |
 
 ## 2.8 Design decisions
 
-| Decision | Reason | Cost |
+| Decision | Rationale | Trade-off |
 | --- | --- | --- |
-| Separate model, planner and simulator | Each can be explained and tested alone | More code than one large model |
-| Learned model, simple planner | Judges can check exactly why a move was chosen | The planner tries only shortest-path plans |
-| Sampled futures instead of one prediction | Shows several possible outcomes | More computation per move |
-| Five small networks instead of one large one | Shows when the AI is unsure, still fast on a CPU | About twice the work of one network |
-| ONNX instead of PyTorch in the app | Smaller install and fast CPU inference | One extra export step |
-| Sessions in memory | Simple and fast, and no personal data is stored | Runs are lost after a restart, only one process |
-| Fixed seeds everywhere | Every demo and test can be repeated | Demo scenarios always play the same way |
+| Separate model, planner and simulator | Independent testing and explanation | Additional interfaces |
+| Learned prediction with a rule-based planner | Every decision can be explained | Only shortest-path plans are considered |
+| Sampled futures | Represents several possible outcomes | Higher computational cost |
+| Ensemble of small networks | Provides an uncertainty estimate at CPU speed | More computation than a single network |
+| ONNX for inference | Small installation and fast execution | Additional export step |
+| Sessions in memory | Simple operation without stored user data | No persistence after a restart |
+| Fixed random seeds | Reproducible scenarios and tests | Reference scenarios always run identically |
 
-## 2.9 When something goes wrong
+## 2.9 Error handling
 
-| Situation | What the app does |
+| Condition | Behaviour |
 | --- | --- |
-| Editing a cell that is in use | Error 400, shown in plain words |
-| Blocking the only way to the goal | Refused, so the robot is never trapped by an edit |
-| Adding a fifth forklift | Refused, because the model supports four |
-| The server restarted and the run is gone | Error 404, and the app asks for a reset |
-| Invalid plan or state | Error 400 before any calculation starts |
+| Selected cell is occupied | Request rejected with an explanation |
+| Change would make the goal unreachable | Request rejected |
+| More than four forklifts | Request rejected |
+| Unknown session, for example after a restart | Status 404 with a prompt to reset |
+| Invalid state or plan | Status 400 before processing |
 
-## 2.10 Known limits of this design
+## 2.10 Architectural limitations
 
-- Only one server process can run, because sessions live in its memory.
-- Old sessions are kept until the server restarts.
-- There is no login or request limit. That is fine for a demo, but not for public production use.
+- Horizontal scaling requires an external session store.
+- Sessions are not removed automatically.
+- Authentication and rate limiting are not implemented.

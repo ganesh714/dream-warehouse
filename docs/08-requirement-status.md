@@ -1,48 +1,45 @@
-# 8. Requirement status (BRAG)
+# 8. Requirement status
 
-[Back to all documents](../README.md#documentation)
+[Documentation index](../README.md#documentation)
 
-BRAG is a simple status scale:
+Status is reported using the BRAG scale:
 
-| Status | Meaning |
+| Status | Definition |
 | --- | --- |
-| 🔵 **Blue** | Complete and tested |
-| 🟢 **Green** | On track, no problems expected |
-| 🟠 **Amber** | Works, but with a known gap |
-| 🔴 **Red** | Missing or blocked |
+| 🔵 Blue | Completed and verified |
+| 🟢 Green | On track |
+| 🟠 Amber | Partially completed or known limitation |
+| 🔴 Red | Not completed |
 
-## Problem Statement 9
+## 8.1 Problem statement requirements
 
-| # | Requirement | Status | Evidence |
+| ID | Requirement | Status | Evidence |
 | --- | --- | --- | --- |
-| 01 | One tightly scoped environment | 🔵 | 12x12 grid, 5 actions, up to 4 forklifts |
-| 02 | Learned model that predicts next states | 🔵 | Five trained networks, [Model architecture](04-model-architecture.md) |
-| 03 | Simulator that makes training and test data | 🔵 | `sim/warehouse.py`, `ml/generate_data.py` |
-| 04 | Judges change state or actions and compare | 🔵 | Floor tools in Autopilot, plans in What if? |
-| 05 | Quality, uncertainty, failures, limitations | 🔵 | Results page, heatmap, disagreement bars, surprise meter |
-| 06 | Held-out tests, error over the horizon | 🔵 | 500 unseen warehouses, steps 1 to 10 |
-| 07 | Comparison with a simple baseline | 🔵 | No change and straight line |
-| 08 | Compare two action sequences from one state | 🔵 | What if? page |
-| 09 | Documented and repeatable training | 🔵 | [Model building](05-model-building.md), fixed seeds |
+| 01 | Scoped simulated environment | 🔵 | 12x12 grid, five actions, up to four forklifts |
+| 02 | Learned transition model | 🔵 | [Model architecture](04-model-architecture.md) |
+| 03 | Simulator for training and test data | 🔵 | [Simulator and dataset](03-simulator-and-dataset.md) |
+| 04 | Editable initial state and action sequence | 🔵 | Autopilot and What if? views |
+| 05 | Prediction quality, uncertainty and limitations | 🔵 | Results view, [Evaluation](06-evaluation-and-results.md) |
+| 06 | Held-out evaluation and error by horizon | 🔵 | 500 unseen layouts, 10 steps |
+| 07 | Baseline comparison | 🔵 | No-change and straight-line baselines |
+| 08 | Counterfactual comparison | 🔵 | What if? view |
+| 09 | Documented, reproducible training | 🔵 | [Model building](05-model-building.md) |
 
-## Guidelines for all teams
+## 8.2 General requirements
 
-| # | Requirement | Status | Evidence |
+| ID | Requirement | Status | Evidence |
 | --- | --- | --- | --- |
-| 01 | Working application, responsive interface, backend | 🔵 | Tested at 1366x768 and 390 pixels wide |
-| 01 | Persistent storage when needed | 🔵 | Not needed. No user data is stored |
-| 02 | Live public URL | 🔴 | ADD_LIVE_URL_HERE, then change to 🔵 |
-| 02 | Local run instructions | 🔵 | [Setup and deployment](10-setup-and-deployment.md) |
-| 03 | Genuine implementation, nothing hardcoded | 🔵 | Every prediction is calculated live by the networks |
-| 04 | Clear controls and at least 3 scenarios | 🔵 | Clear path, Busy crossing, Erratic |
-| 05 | Metrics, assumptions, limitations, data source | 🔵 | Results page and [Evaluation](06-evaluation-and-results.md) |
-| 06 | URL, repository, setup, architecture, sample data, explanation | 🟠 | Everything except the live URL |
+| 01 | Functional and responsive application | 🔵 | Verified on desktop and mobile screen sizes |
+| 02 | Public deployment | 🟠 | Container configuration available, publication pending |
+| 02 | Local installation instructions | 🔵 | [Setup and deployment](10-setup-and-deployment.md) |
+| 03 | Genuine implementation | 🔵 | Predictions are computed by the trained networks at run time |
+| 04 | User interaction and test scenarios | 🔵 | Three reference scenarios and an editable environment |
+| 05 | Metrics, assumptions and limitations | 🔵 | Results view, [Evaluation](06-evaluation-and-results.md) |
 
-## Known gaps
+## 8.3 Known limitations
 
-| Topic | Status | Comment |
+| Topic | Status | Description |
 | --- | --- | --- |
-| Collisions still happen | 🟠 | 6.5% of runs. Shown openly |
-| Changes in forklift behaviour | 🟠 | Detected by the surprise meter, but the model does not adapt |
-| Runs are lost when the server restarts | 🟠 | Fine for a demo. Press Reset to start again |
-| Speed on a free host | 🟠 | Depends on the processor share. Measure it after deployment |
+| Residual collisions | 🟠 | 6.5% of evaluated runs |
+| Changed forklift behaviour | 🟠 | Detected by the surprise indicator, no automatic adaptation |
+| Session persistence | 🟠 | Active runs are not retained after a restart |

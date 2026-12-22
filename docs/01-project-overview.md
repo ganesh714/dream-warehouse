@@ -1,65 +1,66 @@
 # 1. Project overview
 
-[Back to all documents](../README.md#documentation)
+[Documentation index](../README.md#documentation)
 
-## The problem
+## 1.1 Problem
 
-A robot in a busy warehouse shares the floor with forklifts. If it only reacts to what it sees now, it can drive into the path of a forklift that is about to turn. It needs to ask: *"What could happen next if I move, wait or take another way?"*
+Autonomous robots share warehouse floors with forklifts whose movements are only partly predictable. A robot that reacts only to the current situation may enter the path of a vehicle that is about to turn. Safe navigation requires an estimate of what is likely to happen next for each possible action.
 
-Problem Statement 9 asks for an application that:
+## 1.2 Objectives
 
-- learns how a simple environment changes over time
-- predicts future states
-- lets people test "what if" actions
-- compares the predictions with what a simulator really does
+1. Learn how the warehouse environment changes over time from recorded data.
+2. Predict multiple possible futures for a given action sequence.
+3. Use these predictions to select safer robot actions.
+4. Compare predicted and actual outcomes, including counterfactual actions.
+5. Report prediction quality, uncertainty and limitations transparently.
 
-## Our solution
+## 1.3 Solution
 
-Dream Warehouse has three separate parts:
+The system consists of three independent parts:
 
-| Part | Question it answers | How |
+| Part | Role | Method |
 | --- | --- | --- |
-| **World model** | What could happen? | Five trained neural networks |
-| **Planner** | Which move is best? | Simple, readable scoring rule |
-| **Simulator** | What really happens? | Fixed rules plus random events |
+| World model | Predicts possible futures | Ensemble of five trained neural networks |
+| Planner | Selects the next action | Transparent scoring of progress and risk |
+| Simulator | Produces the actual outcome | Rule-based environment with random events |
 
-The world model learned only from recorded examples. It was never given the simulator's movement rules.
+The world model is trained only on recorded transitions. The movement rules of the simulator are not part of the model.
 
-## What people can do
+## 1.4 Application
 
-| Page | What it offers |
+| View | Purpose |
 | --- | --- |
-| **Autopilot** | Watch the robot imagine, decide and move. Block cells, add or turn forklifts, move the start or goal |
-| **What if?** | Compare two action plans from the same moment, with the same forklifts and the same luck |
-| **Results** | See accuracy, error over time, baselines, failure cases and limitations |
+| Autopilot | Shows prediction, decision and outcome for every move. The environment can be edited |
+| What if? | Compares two action sequences from the same state under identical random events |
+| Results | Presents accuracy, baselines, failure cases and limitations |
 
-**What if?** Plan A is hit, Plan B is safe. Left is the prediction, right is what really happened.
+**Counterfactual analysis.** Two plans from the same state. The left side of each result shows the prediction, the right side the actual outcome.
 
-![Two plans compared](images/what-if.png)
+![Counterfactual comparison of two plans](images/what-if.png)
 
-**Erratic scenario.** The forklifts behave differently from training. The robot is hit, wrong predictions are marked in red, and the surprise alarm is on.
+**Distribution shift.** The forklifts behave differently from the training data. Incorrect predictions are marked, and the surprise indicator exceeds its threshold.
 
-![Erratic scenario](images/erratic.png)
+![Erratic scenario with collision](images/erratic.png)
 
-## Scope
+## 1.5 Scope
 
-| Included | Not included |
+| In scope | Out of scope |
 | --- | --- |
-| One 12x12 grid warehouse | Real warehouse maps or camera images |
-| One robot, 0 to 4 forklifts | Several robots working together |
-| Five actions: up, down, left, right, wait | Speed, acceleration or turning time |
-| Simulated training and testing | Testing on a physical robot |
+| Grid warehouse of 12x12 cells | Real warehouse maps and sensor data |
+| One robot and up to four forklifts | Coordination of several robots |
+| Five actions: up, down, left, right, wait | Continuous speed and acceleration |
+| Training and evaluation in simulation | Validation on physical robots |
 
-## Terms
+## 1.6 Terminology
 
-| Term | Meaning |
+| Term | Definition |
 | --- | --- |
-| **World model** | An AI model that predicts how an environment changes after an action |
-| **Future** | One imagined run of up to 10 steps |
-| **Horizon** | How many steps ahead a prediction looks |
-| **Collision risk** | Share of the 20 imagined futures that contain a collision |
-| **Counterfactual** | "What would have happened if the robot had done something else?" |
-| **Ensemble** | Several models trained separately and used together |
-| **Model disagreement** | How much the five networks differ. High means the AI is unsure |
-| **Surprise** | How unlikely the real outcome was, according to the model |
-| **Turn rate** | Chance that a forklift turns on its own in each step |
+| World model | Model that predicts how an environment changes after an action |
+| Future | One predicted sequence of states for an action sequence |
+| Horizon | Number of steps predicted ahead |
+| Collision risk | Share of predicted futures that contain a collision |
+| Counterfactual | Outcome of an alternative action sequence from the same state |
+| Ensemble | Group of separately trained models used together |
+| Model disagreement | Difference between the predictions of the ensemble members |
+| Surprise | Measure of how unlikely the actual outcome was according to the model |
+| Turn rate | Probability that a forklift changes direction spontaneously in one step |

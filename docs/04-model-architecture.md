@@ -1,16 +1,14 @@
 # 4. Model architecture
 
-[Back to all documents](../README.md#documentation)
+[Documentation index](../README.md#documentation)
 
-## 4.1 What the model learns
+## 4.1 Task
 
-> Given the warehouse now and the robot's action, how likely is each possible next step?
+The model estimates the probability distribution of the next environment state, given the current state and the robot's action.
 
-It returns **probabilities**, not one fixed answer. For a forklift with a free way ahead, it might give a high chance of driving straight and a small chance of each turn.
+The model is a convolutional neural network (CNN) trained from scratch. No pre-trained model was used.
 
-It is a **convolutional neural network (CNN)** trained from scratch. It is not a language model, and no pre-trained model was used.
-
-## 4.2 The network
+## 4.2 Network design
 
 ```mermaid
 flowchart TB
@@ -37,95 +35,93 @@ flowchart TB
 | Remove border | 17 x 12 x 12 | 0 |
 | **Total** | | **44,209** |
 
-One prediction needs about 8.6 million multiplications. The five layers together let each cell see an 11x11 area around it.
+One forward pass requires about 8.6 million multiplications. The receptive field covers 11x11 cells.
 
-### Input: 23 grids
+### Input
 
-The 12x12 floor gets a border of walls, so the network can see where the floor ends.
+The state is encoded as 23 channels. The 12x12 grid is extended by a border of walls that represents the boundary.
 
-| Grids | Contents |
+| Channels | Content |
 | --- | --- |
 | 1 | Shelves and border |
 | 1 | Robot |
 | 16 | 4 forklifts x 4 headings |
-| 5 | The robot's action, one full grid per action |
+| 5 | Robot action, one channel per action |
 
-### Output: probabilities
+### Output
 
-| Output | Choices | Meaning |
+| Output | Classes | Meaning |
 | --- | --- | --- |
 | Robot | 144 | Next cell |
 | Each forklift | 576 | Next cell (144) x next heading (4) |
 
-Each output is one softmax over all choices. So every object ends up in exactly one place, and there are no half-visible or doubled forklifts.
+Each output is a softmax over all classes. Every object is therefore assigned to exactly one position in each sampled future.
 
-## 4.3 Why this design
+## 4.3 Design rationale
 
-| Choice | Reason |
+| Decision | Rationale |
 | --- | --- |
-| **Convolution, no dense layers** | Movement depends on nearby cells. A pattern learned in one corner works everywhere, also in new warehouses |
-| **Heading as part of the state** | Without it, the model cannot know where a forklift will drive |
-| **Predict positions, not images** | Clear and countable results, no blurry pictures |
-| **Predict one step, then repeat** | One small model can look any number of steps ahead |
-| **Small network** | It must run live on a CPU, and it is already close to the best possible score |
+| Fully convolutional network | Movement depends on nearby cells. Learned patterns apply to every position and to unseen layouts |
+| Heading included in the state | The heading determines the next position of a forklift |
+| Prediction of positions instead of images | Results are discrete and directly measurable |
+| Repeated one-step prediction | A single model supports different horizons |
+| Compact network | Suitable for CPU inference, with accuracy close to the estimated upper limit |
 
-## 4.4 The ensemble: five networks
+## 4.4 Ensemble
 
-`model_0` to `model_4` have the same design and saw the same data. They differ in their random starting values and in the order of the examples. Because of that, they learned slightly different things.
+The networks `model_0` to `model_4` share the same architecture and training data. They differ in their initial weights and in the order of the training examples.
 
-They do two jobs:
+The ensemble has two functions:
 
-1. **Create the futures.** Each network creates 4 of the 20 futures.
-2. **Show doubt.** Where the five give different answers, the AI has not learned the situation well.
+1. **Generation of futures.** Each network generates 4 of the 20 futures.
+2. **Uncertainty estimation.** Differences between the networks indicate situations that are not well covered by the training data.
 
-## 4.5 From one step to 20 futures
+## 4.5 Generation of futures
 
 ```mermaid
 flowchart LR
-    S["State now"] --> P["Network predicts<br/>probabilities"]
-    P --> D["Draw one outcome<br/>at random"]
-    D --> N["New imagined state"]
-    N -->|"repeat for each step of the plan"| P
-    N --> F["One future"]
+    S["Current state"] --> P["Predict<br/>probabilities"]
+    P --> D["Sample<br/>one outcome"]
+    D --> N["Predicted state"]
+    N -->|"repeated for each step"| P
+    N --> F["Future"]
 ```
 
-- The outcome is **drawn** from the probabilities, not averaged. An average of "left" and "right" would be a place where the forklift never goes.
-- Future number 7 uses the same random numbers in every plan, so plans are compared fairly.
-- Many futures are in the same situation at first. Each different situation is calculated only once, which made decisions about twice as fast without changing any result.
+- Outcomes are sampled from the predicted distribution. Averaging different outcomes could produce positions that cannot occur.
+- Corresponding futures of all plans use the same random numbers, which makes the plans directly comparable.
+- Identical situations are calculated only once. This reduces the decision time by about half without affecting the results.
 
-**Collision risk** = futures with a collision / 20. It therefore moves in steps of 5%.
+**Collision risk** is the share of the 20 futures that contain a collision. Its resolution is 5%.
 
-## 4.6 Three different signals
+## 4.6 Uncertainty and surprise
 
-These are easy to mix up, so the app shows them separately:
+The application reports three complementary signals:
 
-| Signal | Question | How it is calculated | Where to see it |
+| Signal | Meaning | Calculation | Display |
 | --- | --- | --- | --- |
-| **Spread of futures** | How random is the world? | Share of futures in each cell | Heatmap on the Imagined floor |
-| **Model disagreement** | Is the AI unsure? | How much the five networks differ | Bars under the Imagined floor |
-| **Surprise** | Was the AI wrong just now? | How unlikely the real result was | Surprise meter |
+| Spread of futures | Randomness of the environment | Share of futures per cell | Heatmap |
+| Model disagreement | Uncertainty of the model | Difference between the five networks | Bar chart by step |
+| Surprise | Deviation of the outcome from the prediction | Probability assigned to the actual outcome | Surprise indicator |
 
-**Model disagreement, exactly:** the entropy of the average prediction minus the average entropy of the five predictions, divided by ln(5). It is calculated on 4 futures per plan and averaged over the robot and forklifts. 0 means full agreement.
+**Model disagreement** is the entropy of the mean prediction minus the mean entropy of the five predictions, divided by ln(5). It is calculated on four futures per plan and averaged over the robot and all forklifts. A value of 0 indicates full agreement.
 
-**Surprise, exactly:** the average of -ln(p) over all forklifts, where p is the probability that the five networks together gave to the real next cell and heading. The alarm compares the average of the last 5 moves with **0.958**. In normal test runs, only 5% of these averages are higher.
+**Surprise** is the mean of -ln(p) over all forklifts, where p is the ensemble probability of the actual next cell and heading. The alarm compares the average of the last five moves with a threshold of 0.958, which corresponds to the 95th percentile of regular test runs.
 
-> Low disagreement does not mean the prediction is safe. All five networks can agree and still be wrong, for example when forklifts start to behave differently from the training data. That is why the surprise meter exists.
+> Low disagreement does not guarantee a correct prediction. If the environment differs from the training data, all networks may agree on an incorrect prediction. The surprise indicator detects this case.
 
-## 4.7 From PyTorch to the live app
+## 4.7 Inference
 
-| Step | What happens |
+| Aspect | Description |
 | --- | --- |
-| Export | Each network becomes one `.onnx` file |
-| Check | The same input goes through both versions. The largest difference was 0.0003 |
-| Run | ONNX Runtime on the CPU with up to 2 threads |
-| Contract test | `tests/test_contract.py` checks the format, repeatability and limits |
+| Format | One ONNX file per network |
+| Verification | Maximum output difference of 0.0003 compared with the PyTorch networks |
+| Execution | ONNX Runtime on the CPU with up to two threads |
+| Decision time | About 0.10 seconds on average, measured on two CPU cores |
 
-**Speed:** about 0.10 seconds per decision on average, measured on 2 CPU cores.
-
-## 4.8 Where to find it in the code
+## 4.8 Implementation
 
 | Topic | File |
 | --- | --- |
-| Input grids | `ml/encoding.py` (copied to `world_model/encoding.py`) |
+| State encoding | `ml/encoding.py` (released as `world_model/encoding.py`) |
 | Network and loss | `ml/model.py` |
-| Futures, risk, disagreement, surprise | `ml/world_model_onnx.py` (copied to `world_model/world_model.py`) |
+| Futures, risk, uncertainty and surprise | `ml/world_model_onnx.py` (released as `world_model/world_model.py`) |

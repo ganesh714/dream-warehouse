@@ -1,39 +1,43 @@
-# World model training
+# Model building
 
-A small CNN learns how the warehouse changes from recorded runs. It never sees the simulator's rules.
+Training pipeline of the Dream Warehouse world model.
 
-This page is a short summary. Details: [model architecture](../docs/04-model-architecture.md),
-[Model building](../docs/05-model-building.md) and [evaluation](../docs/06-evaluation-and-results.md).
-
-| Item | Value |
+| Module | Function |
 | --- | --- |
-| Training layouts | Seeds 0 to 3999, 5 runs each, up to 20 steps, 339,079 examples |
-| Validation layouts | Seeds 4000 to 4499, used to pick the best epoch |
-| Test layouts | Seeds 5000 to 5499, used only for final scores |
-| Input | 23 channels, 14x14: walls, robot, 4 forklifts x 4 headings, action |
-| Network | 5 convolution layers (3x3, 32 channels, ReLU) and one 1x1 layer |
-| Parameters | 44,209 per model, 5 models (seeds 0 to 4) |
-| Output | Next robot cell, and next cell and heading of each forklift |
-| Loss | Cross-entropy for the robot plus cross-entropy for the forklifts |
-| Training | AdamW, one-cycle learning rate up to 0.003, batch 1024, 30 epochs, best validation epoch kept |
+| `generate_data.py` | Records simulator runs as training, validation and test data |
+| `encoding.py` | Converts environment states into network input |
+| `model.py` | Network architecture and loss function |
+| `train.py` | Training and model selection |
+| `export_onnx.py` | Export and verification of the ONNX networks |
+| `world_model_onnx.py` | Inference: futures, risk, uncertainty and surprise |
+| `evaluate.py` | Evaluation on held-out layouts |
+| `compare_planners.py` | Collision rate with and without the world model |
 
-## Repeat the training
+## Usage
 
-    pip install torch numpy onnx onnxruntime
-    python -m ml.generate_data
-    python -m ml.train
-    python -m ml.export_onnx
-    python -m tests.test_contract
-    python -m ml.evaluate
+```bash
+pip install torch numpy onnx onnxruntime
 
-If PyTorch reports that it was compiled with NumPy 1.x, install `"numpy<2"` instead. The final models were trained that way on an NVIDIA B200.
+python -m ml.generate_data
+python -m ml.train
+python -m ml.export_onnx
+python -m tests.test_contract
+python -m ml.evaluate
+python -m ml.compare_planners
+```
 
-Seeds are fixed, so the data is identical every time. Training can differ slightly in the last digits.
-Scores are in `world_model/metrics.json`.
+`compare_planners` additionally requires the packages in `requirements.txt`. Export and evaluation replace files in `world_model/`.
 
-To repeat the crash comparison between planners, install the packages in `requirements.txt` and run
-`python -m ml.compare_planners`. It takes a few minutes.
+If PyTorch reports an incompatibility with NumPy 2, NumPy must be installed in a version below 2.
 
-The export and evaluation steps overwrite files in `world_model/`, so work on a copy if you want to keep the
-final models. The wording of some failure case notes in `metrics.json` was edited by hand after evaluation.
-The numbers were not changed.
+## Notes
+
+- All seeds are fixed. The dataset is identical for every execution, trained weights may differ slightly.
+- The descriptions of the failure cases in `world_model/metrics.json` were edited after the evaluation. All numerical results are unchanged.
+
+## Further documentation
+
+- [Simulator and dataset](../docs/03-simulator-and-dataset.md)
+- [Model architecture](../docs/04-model-architecture.md)
+- [Model building](../docs/05-model-building.md)
+- [Evaluation and results](../docs/06-evaluation-and-results.md)

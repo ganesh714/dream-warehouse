@@ -1,10 +1,10 @@
 # 10. Setup and deployment
 
-[Back to all documents](../README.md#documentation)
+[Documentation index](../README.md#documentation)
 
-## 10.1 Run it on your computer
+## 10.1 Local installation
 
-You need Python 3.12 and Node.js 22. Run every command from the main folder.
+Requirements: Python 3.12 and Node.js 22. All commands are executed from the repository root.
 
 ```bash
 pip install -r requirements.txt
@@ -17,65 +17,63 @@ cd ..
 python -m uvicorn backend.main:app --port 8000
 ```
 
-Open http://127.0.0.1:8000
+The application is available at http://127.0.0.1:8000. The frontend must be built before the service is started.
 
-Build the frontend **before** you start the server. If the page says "Not Found", stop the server, build, and start it again.
-
-## 10.2 Run it with Docker
+## 10.2 Container
 
 ```bash
 docker build -t dream-warehouse .
 docker run -p 8000:8000 dream-warehouse
 ```
 
-## 10.3 Work on the frontend
+## 10.3 Frontend development
 
-Start the server on port 8000, then in a second terminal:
+The service must be running on port 8000. The development server forwards API requests to it.
 
 ```bash
 cd frontend
 npm run dev
 ```
 
-Changes appear at once at http://localhost:5173. API calls go to port 8000.
+The development version is available at http://localhost:5173.
 
-## 10.4 Run the tests
+## 10.4 Tests
 
-| Command | Checks | Needs the server |
+| Command | Coverage | Running service required |
 | --- | --- | --- |
-| `python -m tests.test_warehouse` | Simulator rules over 40,000 steps | No |
-| `python -m tests.test_contract` | Model format, repeatability, limits | No |
-| `python -m tests.test_api` | All endpoints and scenarios | Yes |
+| `python -m tests.test_warehouse` | Simulator rules | No |
+| `python -m tests.test_contract` | Model output format and determinism | No |
+| `python -m tests.test_api` | Endpoints and scenarios | Yes |
 
-For the live site: `python -m tests.test_api https://your-app-url`
+A deployed instance is tested by passing its address:
 
-## 10.5 Put it online
+```bash
+python -m tests.test_api https://example.com
+```
 
-Any host that can build a `Dockerfile` works.
+## 10.5 Deployment
+
+The application can be deployed on any platform that supports container builds.
 
 | Setting | Value |
 | --- | --- |
-| Branch | `main` |
-| Type | Docker |
-| Port | Read from the `PORT` variable, otherwise 8000 |
-| Health check path | `/health` |
-| Memory | 512 MB is enough |
-| Processes | Exactly one, because runs are kept in memory |
+| Build | `Dockerfile` in the repository root |
+| Port | Environment variable `PORT`, default 8000 |
+| Health check | `/health` |
+| Memory | 512 MB recommended |
+| Processes | One |
 
-**After deployment**
+Verification after deployment:
 
-- [ ] The page opens on a phone
-- [ ] `/health` shows `onnx-v1`
-- [ ] The API test passes with the live address
-- [ ] Busy crossing reaches the goal in 20 moves
-- [ ] The live address is in the README and in the [requirement status](08-requirement-status.md)
+1. `/health` reports the model version `onnx-v1`.
+2. The API tests pass for the public address.
+3. The Busy crossing scenario reaches the goal after 20 moves.
 
-## 10.6 Problems and solutions
+## 10.6 Troubleshooting
 
-| Problem | Solution |
-| --- | --- |
-| "Not Found" instead of the page | Build the frontend, then restart the server |
-| "This run is no longer on the server" | The server restarted. Press Reset |
-| The first visit takes long | Free hosts can put unused apps to sleep. Open the page a few minutes early |
-| Every move is slow | The host gives too little CPU. Use a larger plan |
-| Red "Stand-in model" banner | The wrong `world_model/` folder is installed |
+| Symptom | Cause | Resolution |
+| --- | --- | --- |
+| "Not Found" on the start page | Frontend not built before start | Build the frontend and restart the service |
+| Session no longer available | Service was restarted | Select Reset |
+| Long response time | Insufficient CPU capacity | Assign more CPU capacity |
+| Stand-in model notice | Incorrect `world_model/` package | Restore the package from the repository |

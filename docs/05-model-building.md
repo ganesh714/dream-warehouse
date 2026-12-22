@@ -1,91 +1,92 @@
 # 5. Model building
 
-[Back to all documents](../README.md#documentation)
+[Documentation index](../README.md#documentation)
 
-## 5.1 Environment
+This document describes how the world model is trained, exported and verified. The network itself is described in [Model architecture](04-model-architecture.md).
 
-Training ran on our college's shared server through Jupyter.
-
-| Item | Value |
-| --- | --- |
-| Training hardware | NVIDIA B200, 183,359 MiB memory |
-| Driver / CUDA | 580.173.02 / 13.0 |
-| PyTorch | 2.8.0a0 (NVIDIA build 25.06) |
-| Python / NumPy | 3.12 / 1.26.4 |
-| Memory limit we set | 10% of the hardware memory, because other people share it |
-
-The model is small, so a B200 is not required. The code also runs on smaller hardware and, more slowly, on a CPU.
-
-## 5.2 The pipeline
+## 5.1 Pipeline
 
 ```mermaid
 flowchart LR
-    A["1. generate_data"] --> B["2. train<br/>5 networks"]
-    B --> C["3. export_onnx"]
-    C --> D["4. test_contract"]
-    D --> E["5. evaluate"]
-    E --> F["world_model/<br/>ready for the app"]
+    A["Generate data"] --> B["Train<br/>5 networks"]
+    B --> C["Export<br/>to ONNX"]
+    C --> D["Verify<br/>contract"]
+    D --> E["Evaluate on<br/>held-out layouts"]
+    E --> F["Release<br/>world_model/"]
 ```
 
-We first took one quick model through all steps (8 epochs), so format problems would appear early. Then we trained the full set.
+| Stage | Module | Output |
+| --- | --- | --- |
+| Data generation | `ml/generate_data.py` | Training, validation and test sets |
+| Training | `ml/train.py` | One checkpoint per network |
+| Export | `ml/export_onnx.py` | Five ONNX networks and inference code |
+| Contract verification | `tests/test_contract.py` | Confirmation of format and repeatability |
+| Evaluation | `ml/evaluate.py` | `world_model/metrics.json` |
 
-## 5.3 Settings
+## 5.2 Training configuration
 
-| Setting | Value |
+| Parameter | Value |
 | --- | --- |
-| Networks | 5, with seeds 0 to 4 |
-| Examples | 339,079 per epoch |
+| Networks | 5, seeds 0 to 4 |
+| Training examples | 339,079 per epoch |
 | Epochs | 30 |
-| Batch size | 1,024 (332 updates per epoch, 9,960 per network) |
-| Optimizer | AdamW, weight decay 0.01 (PyTorch default) |
-| Learning rate | One-cycle schedule, rises to 0.003 and falls again |
-| Gradient clipping | 1.0 |
-| Model kept | The epoch with the lowest validation loss |
+| Batch size | 1,024 |
+| Weight updates | 332 per epoch, 9,960 per network |
+| Optimizer | AdamW, weight decay 0.01 |
+| Learning rate | One-cycle schedule with a maximum of 0.003 |
+| Gradient clipping | Maximum norm of 1.0 |
+| Model selection | Epoch with the lowest validation loss |
 
-## 5.4 What the model is trained to do
+## 5.3 Training objective
 
 ```
-loss = cross-entropy(robot's next cell)
-     + cross-entropy(forklifts' next cell and heading)
+loss = cross-entropy(next robot cell)
+     + cross-entropy(next cell and heading of each forklift)
 ```
 
-Cross-entropy rewards the model for giving a high probability to what really happened. Forklifts that do not exist are left out.
+Absent forklifts are excluded. Cross-entropy is minimised when the predicted probabilities match the actual frequencies. The model is therefore trained to express randomness, for example a spontaneous turn, as a probability instead of a single fixed prediction.
 
-This also teaches honest probabilities. If a forklift turns 10% of the time, the lowest loss comes from saying 10%, not 0% or 50%.
+## 5.4 Data handling
 
-## 5.5 How the training hardware is used
+- The dataset is split by warehouse layout. Training, validation and test sets contain no common layouts.
+- States are stored as compact integer arrays and converted to floating point per batch.
+- Training and inference use the same encoding module, which prevents differences between the two.
 
-- The full training set stays in the hardware's memory as small integers, about 1.5 GB. No time is lost loading data during training.
-- Each batch is turned into decimal numbers only when it is needed.
-- The networks train one after another, so memory use stays low.
+## 5.5 Export and verification
 
-## 5.6 Repeat the training
+Each trained network is exported to ONNX. The export compares the outputs of the original and the exported network for identical inputs. The largest observed difference was 0.0003.
 
-Work on a copy of the repository, because the export and evaluation steps replace files in `world_model/`.
+The contract test verifies:
+
+- the structure and data types of all outputs
+- identical results for identical seeds
+- value ranges for risk, uncertainty and positions
+- that the input state is not modified
+
+## 5.6 Reproducing the results
 
 ```bash
 pip install torch numpy onnx onnxruntime
 
-python -m ml.generate_data       # makes data/
-python -m ml.train               # makes checkpoints/
-python -m ml.export_onnx         # makes world_model/*.onnx
+python -m ml.generate_data
+python -m ml.train
+python -m ml.export_onnx
 python -m tests.test_contract
-python -m ml.evaluate            # makes world_model/metrics.json
+python -m ml.evaluate
 ```
 
-Or open `train_ps9.ipynb` and run the cells from top to bottom.
+The notebook `train_ps9.ipynb` contains the same procedure. Export and evaluation replace files in `world_model/`, so a separate working copy is recommended.
 
-**Quick test on a CPU:**
+A reduced configuration is available for functional checks:
 
 ```bash
 python -m ml.generate_data --layouts 200
 python -m ml.train --seeds 0 --epochs 5
 ```
 
-| Problem | Solution |
+| Aspect | Reproducibility |
 | --- | --- |
-| "Compiled using NumPy 1.x" or "Numpy is not available" | Install `"numpy<2"` |
-| "Externally managed environment" | Create a virtual environment first |
-| PyTorch cannot use a B200 | Install a build for CUDA 12.8 or newer |
-
-**How exact is a repeat?** The data is identical every time. Training can differ slightly. We trained the full set twice, and the step 1 accuracy was 80.0% and 80.1%.
+| Dataset | Identical, all seeds are fixed |
+| Trained weights | Small numerical differences are possible |
+| Accuracy | Two complete training runs reached 80.0% and 80.1% one step ahead |
+| Evaluation | Identical scores for the released networks |
