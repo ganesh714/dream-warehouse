@@ -1,0 +1,37 @@
+{
+  "model_version": "fake",
+  "training": {
+    "layouts": 0,
+    "transitions": 0,
+    "models": 0,
+    "parameters_per_model": 0,
+    "epochs": 0,
+    "seeds": []
+  },
+  "test": {
+    "layouts": 0,
+    "runs": 0
+  },
+  "horizon": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  "forklift_accuracy": {
+    "world_model": [],
+    "no_change": [],
+    "straight_line": [],
+    "best_possible": []
+  },
+  "forklift_error_cells": {
+    "world_model": [],
+    "no_change": [],
+    "straight_line": [],
+    "best_possible": []
+  },
+  "robot_accuracy": {
+    "world_model": [],
+    "no_change": []
+  },
+  "surprise_threshold": 0.0,
+  "failure_cases": [],
+  "limitations": [
+    "Stand-in model currently active: forklifts are assumed to move straight without turning or braking."
+  ]
+}
