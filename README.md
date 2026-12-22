@@ -14,7 +14,7 @@ BACKEND (FastAPI, single process)
   backend/main.py       REST endpoints & serves frontend/dist
   backend/sessions.py   In-memory session store, noise & conflicts
   backend/planner.py    Candidate plan builder & risk scoring
-  backend/scenarios.py  3 benchmark scenarios (seeds 9022, 9005, 9008)
+  backend/scenarios.py  3 benchmark scenarios (seeds 9018, 9044, 9002)
         │                              │
         │ imagine(), surprise()        │ step(), run()
         ▼                              ▼
@@ -37,9 +37,23 @@ WORLD MODEL (Predicts)          SIMULATOR (Reality)
 
 | Scenario | Setup | Story |
 | --- | --- | --- |
-| `clear_path` | `random_state(9022, 1, 1)`, turn rate `0.10` | Simple navigation to the goal (13 moves with stand-in) |
-| `busy_crossing` | `random_state(9005, 1, 4)`, turn rate `0.10` | Robot waits/reroutes to avoid crossing forklifts (17 moves with stand-in) |
-| `erratic` | `random_state(9008, 1, 4)`, turn rate `0.60` | Frequent unexpected turns raise mismatch & surprise (collision at 14 with stand-in) |
+| `clear_path` | `random_state(9018, 1, 1)`, turn rate `0.10` | Shortest route to the goal in 10 moves |
+| `busy_crossing` | `random_state(9044, 1, 4)`, turn rate `0.10` | Robot waits at move 8 and reaches the goal in 20 moves. Without looking ahead it is hit at move 9 |
+| `erratic` | `random_state(9002, 1, 4)`, turn rate `0.60` | Forklifts turn far more than in training, surprise stays high and the robot is hit at move 13 |
+
+These three were chosen because they show each behaviour clearly. For typical performance, see the results below.
+
+## Results
+
+Autopilot on 200 random warehouses with 4 forklifts, turn rate `0.10`, none used in training:
+
+| Planner | Runs with a collision | Average moves to the goal |
+| --- | --- | --- |
+| Shortest path, no prediction | 60 of 200 (30%) | 11.6 |
+| Assume forklifts drive straight | 28 of 200 (14%) | 12.9 |
+| Trained world model | 13 of 200 (6.5%) | 13.8 |
+
+Prediction scores for 500 held-out layouts are on the Metrics page. All results are from the simulator.
 
 ## Local Setup & Run Instructions
 
