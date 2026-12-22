@@ -6,6 +6,12 @@ import SurpriseMeter from "../components/SurpriseMeter";
 
 const NEXT_HEADING = { up: "right", right: "down", down: "left", left: "up" };
 
+const SCENARIO_LABELS = {
+  clear_path: "Clear path",
+  busy_crossing: "Busy crossing",
+  erratic: "Erratic",
+};
+
 const TOOLS = [
   { id: "inspect", label: "View only" },
   { id: "block", label: "Block / Unblock" },
@@ -124,57 +130,44 @@ export default function Autopilot({
     }
   }
 
-  const activeScenario = scenarios.find((s) => s.name === selectedScenario);
-
   return (
     <div>
-      <div className="card controls-bar">
-        <div className="btn-group">
-          <span className="muted" style={{ fontWeight: 600 }}>
-            Scenario:
-          </span>
+      <div className="toolbar">
+        <div className="switch" role="group" aria-label="Scenario">
           {scenarios.map((sc) => (
             <button
               key={sc.name}
-              className={`btn ${selectedScenario === sc.name ? "primary" : ""}`}
+              aria-pressed={selectedScenario === sc.name}
               onClick={() => onSelectScenario(sc.name)}
               disabled={busy}
               title={sc.description}
             >
-              {sc.label}
+              {SCENARIO_LABELS[sc.name] || sc.label}
             </button>
           ))}
         </div>
 
-        <div className="btn-group">
-          <span className={`status-pill status-${status}`}>
-            {status} · t={t}/60
-          </span>
+        <div className="run-controls">
+          <span className="small">Move {t} of 60</span>
           <button
             className="btn primary"
-            onClick={onStep}
-            disabled={isPlaying || busy || status !== "running"}
-          >
-            Step
-          </button>
-          <button
-            className={`btn ${isPlaying ? "danger" : "success"}`}
             onClick={onTogglePlay}
             disabled={busy || (!isPlaying && status !== "running")}
           >
             {isPlaying ? "Pause" : "Play"}
+          </button>
+          <button
+            className="btn"
+            onClick={onStep}
+            disabled={isPlaying || busy || status !== "running"}
+          >
+            Step
           </button>
           <button className="btn" onClick={onReset} disabled={busy}>
             Reset
           </button>
         </div>
       </div>
-
-      {activeScenario && (
-        <p className="muted" style={{ marginTop: "-0.4rem", marginBottom: "0.75rem" }}>
-          {activeScenario.description}
-        </p>
-      )}
 
       <div className="card controls-bar" style={{ padding: "0.65rem 0.9rem" }}>
         <div className="btn-group">

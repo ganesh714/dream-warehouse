@@ -1,13 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { getHealth, getMetrics, getScenarios, resetSession, stepSession } from "./api";
+import { plainError } from "./messages";
 import Autopilot from "./pages/Autopilot";
 import Counterfactual from "./pages/Counterfactual";
 import Metrics from "./pages/Metrics";
+
+const TABS = [
+  { id: "autopilot", label: "Autopilot" },
+  { id: "counterfactual", label: "What if?" },
+  { id: "metrics", label: "Results" },
+];
 
 export default function App() {
   const [tab, setTab] = useState("autopilot");
   const [modelVersion, setModelVersion] = useState("fake");
   const [surpriseThreshold, setSurpriseThreshold] = useState(0);
+  const [modelCount, setModelCount] = useState(0);
   const [scenarios, setScenarios] = useState([]);
   const [selectedScenario, setSelectedScenario] = useState("clear_path");
 
@@ -67,6 +75,7 @@ export default function App() {
         setModelVersion(health.model_version);
         setScenarios(scData.scenarios || []);
         setSurpriseThreshold(metrics.surprise_threshold ?? 0);
+        setModelCount(metrics.training?.models ?? 0);
       })
       .catch((err) => setError(err.message));
 
@@ -135,46 +144,38 @@ export default function App() {
     }
   }
 
+  const modelNote =
+    modelVersion === "fake"
+      ? "Stand-in model"
+      : modelCount
+        ? `${modelCount} trained models`
+        : `Model ${modelVersion}`;
+
   return (
     <div>
-      {modelVersion === "fake" && (
-        <div className="fake-banner">Stand-in model, not AI</div>
-      )}
+      {modelVersion === "fake" && <div className="fake-banner">Stand-in model, not AI</div>}
 
       <div className="app-shell">
         <header className="topbar">
-          <div className="brand">
-            <h1>PS9 Warehouse World Model</h1>
-            <span className={`badge ${modelVersion === "fake" ? "fake" : "real"}`}>
-              model: {modelVersion}
-            </span>
-          </div>
-
-          <nav className="nav-tabs">
-            <button
-              className={`tab-btn ${tab === "autopilot" ? "active" : ""}`}
-              onClick={() => setTab("autopilot")}
-            >
-              Autopilot
-            </button>
-            <button
-              className={`tab-btn ${tab === "counterfactual" ? "active" : ""}`}
-              onClick={() => setTab("counterfactual")}
-            >
-              Counterfactual
-            </button>
-            <button
-              className={`tab-btn ${tab === "metrics" ? "active" : ""}`}
-              onClick={() => setTab("metrics")}
-            >
-              Metrics
-            </button>
+          <div className="brand">Dream Warehouse</div>
+          <nav className="nav-tabs" aria-label="Pages">
+            {TABS.map(({ id, label }) => (
+              <button
+                key={id}
+                className={`tab-btn ${tab === id ? "active" : ""}`}
+                aria-current={tab === id ? "page" : undefined}
+                onClick={() => setTab(id)}
+              >
+                {label}
+              </button>
+            ))}
           </nav>
+          <span className="small model-note">{modelNote}</span>
         </header>
 
         {error && (
-          <div className="error-box">
-            <span>{error}</span>
+          <div className="message" role="alert">
+            <span>{plainError(error)}</span>
             <button className="btn" onClick={() => setError("")}>
               Dismiss
             </button>
