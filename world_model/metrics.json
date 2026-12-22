@@ -418,7 +418,7 @@
     },
     {
       "title": "Missed collision",
-      "note": "The robot was hit at step 7, but only 0% of imagined futures had a collision.",
+      "note": "The robot was hit at step 7, but the model saw this as very unlikely: 0 of 50 imagined futures in the test had a collision. The live replay uses 20 futures, so its number can differ slightly.",
       "state": {
         "shelves": [
           [
