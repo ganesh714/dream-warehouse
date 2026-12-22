@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import useWidth from "../useWidth";
 
 const GRID_SIZE = 12;
 
@@ -9,44 +10,299 @@ const HEADING_ANGLES = {
   right: 0,
 };
 
-function drawArrow(ctx, cx, cy, angle, len, color) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(angle);
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-len * 0.45, 0);
-  ctx.lineTo(len * 0.45, 0);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(len * 0.55, 0);
-  ctx.lineTo(len * 0.15, -len * 0.28);
-  ctx.lineTo(len * 0.15, len * 0.28);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
+const INK = "#14233B";
+const FORK = "#F2A900";
+
+const NIGHT = {
+  grid: "#1B2D4A",
+  line: "#263B5C",
+  shelf: "#56739F",
+  shelfDetail: "#7A95BE",
+  goal: "#5FD08C",
+  robot: "#6FB2FF",
+  forkPath: "#FFC94A",
+  danger: "#FF8A7A",
+  mast: "#FFFFFF",
+};
+
+const DAY = {
+  grid: "#E8ECEA",
+  line: "#D3DAD7",
+  shelf: "#71808B",
+  shelfDetail: "#97A5AE",
+  goal: "#1B7A43",
+  robot: "#0A5FB8",
+  forkPath: "#9A6700",
+  danger: "#BF2419",
+  mast: INK,
+};
+
+const LABEL_FONT = '"Barlow Semi Condensed"';
+const labelFont = (px) => `600 ${px}px ${LABEL_FONT}, sans-serif`;
+
+const fontsLoaded = Promise.all([
+  document.fonts.load(labelFont(14)),
+  document.fonts.ready,
+]).catch(() => {});
+
+const samePos = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+/** Every object that is not where the model expected it. */
+export function findMismatches(predictedNext, state) {
+  if (!predictedNext || !state) return [];
+  const pairs = [[predictedNext.robot, state.robot]];
+  for (const f of state.forklifts || []) {
+    pairs.push([predictedNext.forklifts?.[String(f.id)], f.pos]);
+  }
+  return pairs
+    .filter(([pred, actual]) => pred && !samePos(pred, actual))
+    .map(([pred, actual]) => ({ pred, actual }));
 }
 
-function drawPolyline(ctx, points, cellPx, color, width, alpha = 1, dashed = false) {
-  if (!points || points.length < 2) return;
+function drawFloor(ctx, size, cell, colors) {
+  ctx.fillStyle = colors.grid;
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = colors.line;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 1; i < GRID_SIZE; i++) {
+    const p = Math.round(i * cell) + 0.5;
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, size);
+    ctx.moveTo(0, p);
+    ctx.lineTo(size, p);
+  }
+  ctx.stroke();
+}
+
+/** Chance of a forklift per cell at one step, as [row, col, chance]. */
+function forkliftChances(futures, stepIdx) {
+  const counts = new Map();
+  for (const fut of futures) {
+    const seen = new Set();
+    for (const path of Object.values(fut.forklifts)) {
+      if (path[stepIdx]) seen.add(path[stepIdx].join(","));
+    }
+    for (const key of seen) counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return [...counts].map(([key, n]) => [...key.split(",").map(Number), n / futures.length]);
+}
+
+function drawHeatmap(ctx, cell, chances) {
+  ctx.fillStyle = FORK;
+  for (const [r, c, chance] of chances) {
+    ctx.globalAlpha = 0.12 + 0.7 * chance;
+    ctx.fillRect(c * cell + 1, r * cell + 1, cell - 1, cell - 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawHeatmapLabels(ctx, cell, chances) {
+  ctx.font = labelFont(cell >= 32 ? 13 : 11);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  for (const [r, c, chance] of chances) {
+    if (chance < 0.1) continue;
+    ctx.fillStyle = chance >= 0.7 ? INK : "#FFFFFF";
+    ctx.fillText(`${Math.round(chance * 100)}%`, (c + 0.5) * cell, (r + 1) * cell - 3);
+  }
+}
+
+function drawShelves(ctx, cell, shelves, colors) {
+  for (const [r, c] of shelves) {
+    ctx.fillStyle = colors.shelf;
+    ctx.fillRect(c * cell, r * cell, cell + 0.5, cell + 0.5);
+    ctx.strokeStyle = colors.shelfDetail;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const part of [1 / 3, 2 / 3]) {
+      const y = Math.round((r + part) * cell) + 0.5;
+      ctx.moveTo((c + 0.12) * cell, y);
+      ctx.lineTo((c + 0.88) * cell, y);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawGoal(ctx, cell, [r, c], colors) {
+  const width = cell >= 32 ? 4 : 3;
+  const inset = width / 2 + 1;
+  ctx.strokeStyle = colors.goal;
+  ctx.lineWidth = width;
+  ctx.strokeRect(c * cell + inset, r * cell + inset, cell - inset * 2, cell - inset * 2);
+  ctx.fillStyle = colors.goal;
+  ctx.font = labelFont(Math.min(13, Math.floor(cell * 0.36)));
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("Goal", (c + 0.5) * cell, (r + 0.5) * cell + 0.5);
+}
+
+function drawPath(ctx, cell, points, color, width, alpha = 1, dash = []) {
+  if (points.length < 2) return;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  if (dashed) ctx.setLineDash([4, 4]);
+  ctx.setLineDash(dash);
   ctx.beginPath();
-  points.forEach(([r, c], idx) => {
-    const x = (c + 0.5) * cellPx;
-    const y = (r + 0.5) * cellPx;
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
+  for (const [r, c] of points) ctx.lineTo((c + 0.5) * cell, (r + 0.5) * cell);
   ctx.stroke();
   ctx.restore();
+}
+
+/** A forklift from above: amber body, mast line and two forks in front. */
+function drawForklift(ctx, cell, { id, pos, heading }, colors, isStart) {
+  ctx.save();
+  ctx.translate((pos[1] + 0.5) * cell, (pos[0] + 0.5) * cell);
+  if (isStart) ctx.globalAlpha = 0.4;
+
+  // Without a known heading only the body is drawn, never a guessed direction.
+  const angle = HEADING_ANGLES[heading];
+  const back = angle === undefined ? 0 : -0.1 * cell;
+  const half = 0.28 * cell;
+  ctx.save();
+  if (angle !== undefined) {
+    ctx.rotate(angle);
+    ctx.strokeStyle = colors.mast;
+    ctx.lineWidth = Math.max(2, 0.08 * cell);
+    ctx.beginPath();
+    for (const y of [-0.15 * cell, 0.15 * cell]) {
+      ctx.moveTo(back + half, y);
+      ctx.lineTo(0.45 * cell, y);
+    }
+    ctx.stroke();
+  }
+  ctx.fillStyle = FORK;
+  ctx.fillRect(back - half, -half, half * 2, half * 2);
+  if (!isStart) {
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(back - half, -half, half * 2, half * 2);
+  }
+  if (angle !== undefined) {
+    ctx.fillStyle = colors.mast;
+    ctx.fillRect(back + half - 1, -half - 1, Math.max(2.5, 0.09 * cell), half * 2 + 2);
+  }
+  ctx.restore();
+
+  if (!isStart) {
+    ctx.fillStyle = INK;
+    ctx.font = labelFont(cell >= 32 ? 14 : 12);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(id), Math.cos(angle || 0) * back, Math.sin(angle || 0) * back + 1);
+  }
+  ctx.restore();
+}
+
+function drawRobot(ctx, cell, [r, c], colors, { start = false, hit = false } = {}) {
+  const x = (c + 0.5) * cell;
+  const y = (r + 0.5) * cell;
+  const radius = 0.36 * cell;
+  ctx.save();
+  if (start) ctx.globalAlpha = 0.55;
+  ctx.fillStyle = hit ? colors.danger : colors.robot;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  if (hit) {
+    const d = radius * 0.42;
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.lineWidth = Math.max(2.5, 0.09 * cell);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x - d, y - d);
+    ctx.lineTo(x + d, y + d);
+    ctx.moveTo(x + d, y - d);
+    ctx.lineTo(x - d, y + d);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = start ? colors.grid : "#FFFFFF";
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawRobotRing(ctx, cell, [r, c], colors) {
+  ctx.save();
+  ctx.strokeStyle = colors.robot;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.arc((c + 0.5) * cell, (r + 0.5) * cell, 0.38 * cell, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawMismatches(ctx, cell, mismatches, colors) {
+  ctx.save();
+  ctx.strokeStyle = colors.danger;
+  for (const { pred, actual } of mismatches) {
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(pred[1] * cell + 2, pred[0] * cell + 2, cell - 4, cell - 4);
+    ctx.lineWidth = 3;
+    ctx.setLineDash([]);
+    ctx.strokeRect(actual[1] * cell + 1.5, actual[0] * cell + 1.5, cell - 3, cell - 3);
+  }
+  ctx.restore();
+}
+
+/** Heading of a forklift that moved between two cells, otherwise unknown. */
+function headingBetween([r0, c0], [r1, c1]) {
+  if (r1 !== r0) return r1 > r0 ? "down" : "up";
+  if (c1 !== c0) return c1 > c0 ? "right" : "left";
+  return undefined;
+}
+
+function drawImagined(ctx, cell, state, imagined, futureStep, colors) {
+  const futures = imagined?.futures || [];
+  const stepIdx = futures.length
+    ? Math.max(0, Math.min(futureStep, futures[0].robot.length) - 1)
+    : 0;
+  const chances = forkliftChances(futures, stepIdx);
+
+  drawHeatmap(ctx, cell, chances);
+  drawShelves(ctx, cell, state.shelves || [], colors);
+  drawGoal(ctx, cell, state.goal, colors);
+  for (const fut of futures) {
+    const stopAt =
+      fut.collision_step !== null ? Math.min(stepIdx + 1, fut.collision_step + 1) : stepIdx + 1;
+    for (const f of state.forklifts || []) {
+      const path = fut.forklifts[String(f.id)] || [];
+      drawPath(ctx, cell, [f.pos, ...path.slice(0, stopAt)], colors.forkPath, 2, 0.2);
+    }
+    drawPath(ctx, cell, [state.robot, ...fut.robot.slice(0, stopAt)], colors.robot, 2, 0.25);
+  }
+  for (const f of state.forklifts || []) drawForklift(ctx, cell, f, colors, true);
+  drawRobot(ctx, cell, state.robot, colors, { start: true });
+  if (futures.length) drawRobotRing(ctx, cell, futures[0].robot[stepIdx], colors);
+  drawHeatmapLabels(ctx, cell, chances);
+}
+
+/** What really happened over a whole plan, up to the collision or the goal. */
+function drawRealRun(ctx, cell, state, run, colors) {
+  const last = run.collision_step ?? run.goal_step ?? run.robot.length - 1;
+  const lifts = (state.forklifts || []).map((f) => ({
+    id: f.id,
+    path: [f.pos, ...(run.forklifts[String(f.id)] || []).slice(0, last + 1)],
+  }));
+  const robotPath = [state.robot, ...run.robot.slice(0, last + 1)];
+
+  for (const { path } of lifts) drawPath(ctx, cell, path, colors.forkPath, 2, 1, [4, 4]);
+  drawPath(ctx, cell, robotPath, colors.robot, 3);
+  for (const { id, path } of lifts) {
+    const pos = path[path.length - 1];
+    const heading = path.length > 1 ? headingBetween(path[path.length - 2], pos) : undefined;
+    drawForklift(ctx, cell, { id, pos, heading }, colors);
+  }
+  drawRobot(ctx, cell, robotPath[robotPath.length - 1], colors, {
+    hit: run.collision_step !== null,
+  });
 }
 
 export default function GridCanvas({
@@ -58,296 +314,78 @@ export default function GridCanvas({
   futureStep = 1,
   predictedNext = null,
   actualRun = null,
+  collided = false,
   onCellClick = null,
-  interactiveHint = "",
+  children = null,
 }) {
+  const wrapRef = useRef(null);
   const canvasRef = useRef(null);
+  const size = useWidth(wrapRef);
+  const [fontsReady, setFontsReady] = useState(false);
+  const isNight = mode === "imagination" || mode === "counterfactual-pred";
+
+  useEffect(() => {
+    let live = true;
+    fontsLoaded.then(() => live && setFontsReady(true));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !state) return;
+    if (!canvas || !state || !size || !fontsReady) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const logicalSize = 420;
-    canvas.width = logicalSize * dpr;
-    canvas.height = logicalSize * dpr;
-
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cell = logicalSize / GRID_SIZE;
 
-    // Background
-    ctx.fillStyle = "#090f1d";
-    ctx.fillRect(0, 0, logicalSize, logicalSize);
-
-    // Checkerboard subtle cells + grid lines
-    for (let r = 0; r < GRID_SIZE; r++) {
-      for (let c = 0; c < GRID_SIZE; c++) {
-        ctx.fillStyle = (r + c) % 2 === 0 ? "#0d1526" : "#0b1221";
-        ctx.fillRect(c * cell, r * cell, cell, cell);
-      }
-    }
-
-    // Heatmap for imagination / counterfactual-pred
-    if ((mode === "imagination" || mode === "counterfactual-pred") && imagined?.futures?.length) {
-      const futures = imagined.futures;
-      const maxLen = futures[0].robot.length;
-      const stepIdx = Math.max(0, Math.min(futureStep - 1, maxLen - 1));
-      const counts = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
-
-      for (const fut of futures) {
-        const seen = new Set();
-        for (const fid of Object.keys(fut.forklifts)) {
-          const pos = fut.forklifts[fid][stepIdx];
-          if (pos) seen.add(`${pos[0]},${pos[1]}`);
-        }
-        for (const key of seen) {
-          const [r, c] = key.split(",").map(Number);
-          counts[r][c] += 1;
-        }
-      }
-
-      for (let r = 0; r < GRID_SIZE; r++) {
-        for (let c = 0; c < GRID_SIZE; c++) {
-          const prob = counts[r][c] / futures.length;
-          if (prob > 0) {
-            ctx.fillStyle = `rgba(245, 158, 11, ${0.18 + 0.62 * prob})`;
-            ctx.fillRect(c * cell + 1, r * cell + 1, cell - 2, cell - 2);
-            if (prob >= 0.1) {
-              ctx.fillStyle = "#fef3c7";
-              ctx.font = "bold 9px Inter, sans-serif";
-              ctx.textAlign = "center";
-              ctx.textBaseline = "bottom";
-              ctx.fillText(`${Math.round(prob * 100)}%`, (c + 0.5) * cell, (r + 0.94) * cell);
-            }
-          }
-        }
-      }
-    }
-
-    // Grid lines
-    ctx.strokeStyle = "#1e293b";
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= GRID_SIZE; i++) {
-      ctx.beginPath();
-      ctx.moveTo(i * cell, 0);
-      ctx.lineTo(i * cell, logicalSize);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, i * cell);
-      ctx.lineTo(logicalSize, i * cell);
-      ctx.stroke();
-    }
-
-    // Shelves
-    for (const [r, c] of state.shelves || []) {
-      ctx.fillStyle = "#334155";
-      ctx.fillRect(c * cell + 2, r * cell + 2, cell - 4, cell - 4);
-      ctx.strokeStyle = "#64748b";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(c * cell + 2.5, r * cell + 2.5, cell - 5, cell - 5);
-    }
-
-    // Goal
-    if (state.goal) {
-      const [gr, gc] = state.goal;
-      const gx = (gc + 0.5) * cell;
-      const gy = (gr + 0.5) * cell;
-      ctx.save();
-      ctx.fillStyle = "rgba(34, 197, 94, 0.22)";
-      ctx.strokeStyle = "#22c55e";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(gx, gy, cell * 0.36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#86efac";
-      ctx.font = "bold 12px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("G", gx, gy + 0.5);
-      ctx.restore();
-    }
-
-    // Ghost paths for imagination / counterfactual-pred
-    if ((mode === "imagination" || mode === "counterfactual-pred") && imagined?.futures?.length) {
-      const futures = imagined.futures;
-      const maxLen = futures[0].robot.length;
-      const stepIdx = Math.max(0, Math.min(futureStep - 1, maxLen - 1));
-
-      for (const fut of futures) {
-        const stopAt = fut.collision_step !== null ? Math.min(stepIdx + 1, fut.collision_step + 1) : stepIdx + 1;
-        const rPath = [state.robot, ...fut.robot.slice(0, stopAt)];
-        drawPolyline(ctx, rPath, cell, "#38bdf8", 2.2, 0.25);
-
-        for (const f of state.forklifts || []) {
-          const fHist = fut.forklifts[String(f.id)] || [];
-          const fPath = [f.pos, ...fHist.slice(0, stopAt)];
-          drawPolyline(ctx, fPath, cell, "#fb923c", 1.8, 0.2);
-        }
-      }
-
-      // Draw ghost robot at selected futureStep (most common or first)
-      const ghostRobot = futures[0].robot[stepIdx];
-      if (ghostRobot) {
-        const [rr, rc] = ghostRobot;
-        ctx.save();
-        ctx.strokeStyle = "#38bdf8";
-        ctx.fillStyle = "rgba(56, 189, 248, 0.28)";
-        ctx.setLineDash([3, 3]);
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc((rc + 0.5) * cell, (rr + 0.5) * cell, cell * 0.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    // Counterfactual actual run paths
-    if (mode === "counterfactual-real" && actualRun) {
-      const endIdx =
-        actualRun.collision_step !== null
-          ? actualRun.collision_step + 1
-          : actualRun.goal_step !== null
-            ? actualRun.goal_step + 1
-            : actualRun.robot.length;
-
-      for (const f of state.forklifts || []) {
-        const fHist = actualRun.forklifts[String(f.id)] || [];
-        drawPolyline(ctx, [f.pos, ...fHist.slice(0, endIdx)], cell, "#f59e0b", 2.5, 0.75, true);
-        const lastPos = fHist[endIdx - 1] || f.pos;
-        ctx.fillStyle = "#f59e0b";
-        ctx.fillRect(lastPos[1] * cell + 7, lastPos[0] * cell + 7, cell - 14, cell - 14);
-        ctx.fillStyle = "#090f1d";
-        ctx.font = "bold 10px Inter, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(f.id), (lastPos[1] + 0.5) * cell, (lastPos[0] + 0.5) * cell);
-      }
-
-      const rSlice = actualRun.robot.slice(0, endIdx);
-      drawPolyline(ctx, [state.robot, ...rSlice], cell, "#38bdf8", 3.2, 0.9);
-      const endRobot = rSlice[rSlice.length - 1] || state.robot;
-      ctx.fillStyle = actualRun.collision_step !== null ? "#ef4444" : "#38bdf8";
-      ctx.beginPath();
-      ctx.arc((endRobot[1] + 0.5) * cell, (endRobot[0] + 0.5) * cell, cell * 0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#090f1d";
-      ctx.font = "bold 11px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(actualRun.collision_step !== null ? "X" : "R", (endRobot[1] + 0.5) * cell, (endRobot[0] + 0.5) * cell);
+    const colors = isNight ? NIGHT : DAY;
+    const cell = size / GRID_SIZE;
+    drawFloor(ctx, size, cell, colors);
+    if (isNight) {
+      drawImagined(ctx, cell, state, imagined, futureStep, colors);
       return;
     }
-
-    // Current / real forklifts
-    const isGhostBase = mode === "imagination" || mode === "counterfactual-pred";
-    for (const f of state.forklifts || []) {
-      const [fr, fc] = f.pos;
-      const cx = (fc + 0.5) * cell;
-      const cy = (fr + 0.5) * cell;
-      ctx.save();
-      ctx.globalAlpha = isGhostBase ? 0.5 : 1.0;
-      ctx.fillStyle = "#f59e0b";
-      ctx.strokeStyle = "#fef3c7";
-      ctx.lineWidth = 1.5;
-      const pad = 5;
-      ctx.fillRect(fc * cell + pad, fr * cell + pad, cell - pad * 2, cell - pad * 2);
-      ctx.strokeRect(fc * cell + pad, fr * cell + pad, cell - pad * 2, cell - pad * 2);
-      drawArrow(ctx, cx, cy, HEADING_ANGLES[f.heading] ?? 0, cell * 0.45, "#090f1d");
-      ctx.fillStyle = "#fff";
-      ctx.font = "bold 9px Inter, sans-serif";
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillText(String(f.id), fc * cell + 6, fr * cell + 5);
-      ctx.restore();
+    drawShelves(ctx, cell, state.shelves || [], colors);
+    drawGoal(ctx, cell, state.goal, colors);
+    if (actualRun) {
+      drawRealRun(ctx, cell, state, actualRun, colors);
+      return;
     }
-
-    // Current / real robot
-    if (state.robot) {
-      const [rr, rc] = state.robot;
-      const rx = (rc + 0.5) * cell;
-      const ry = (rr + 0.5) * cell;
-      ctx.save();
-      ctx.globalAlpha = isGhostBase ? 0.55 : 1.0;
-      ctx.fillStyle = "#38bdf8";
-      ctx.strokeStyle = "#e0f2fe";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(rx, ry, cell * 0.32, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#090f1d";
-      ctx.font = "bold 11px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("R", rx, ry + 0.5);
-      ctx.restore();
-    }
-
-    // Reality mismatches: red outline where predicted_next differs from reality
-    if (mode === "reality" && predictedNext) {
-      const mismatches = [];
-      if (
-        predictedNext.robot &&
-        (predictedNext.robot[0] !== state.robot[0] || predictedNext.robot[1] !== state.robot[1])
-      ) {
-        mismatches.push({ pred: predictedNext.robot, actual: state.robot });
-      }
-      for (const f of state.forklifts || []) {
-        const pred = predictedNext.forklifts?.[String(f.id)];
-        if (pred && (pred[0] !== f.pos[0] || pred[1] !== f.pos[1])) {
-          mismatches.push({ pred, actual: f.pos });
-        }
-      }
-
-      for (const { pred, actual } of mismatches) {
-        // Dashed red outline on predicted cell
-        ctx.save();
-        ctx.strokeStyle = "#f87171";
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 3]);
-        ctx.strokeRect(pred[1] * cell + 3, pred[0] * cell + 3, cell - 6, cell - 6);
-        ctx.restore();
-
-        // Bold solid red outline on actual cell
-        ctx.save();
-        ctx.strokeStyle = "#ef4444";
-        ctx.lineWidth = 3.5;
-        ctx.strokeRect(actual[1] * cell + 2, actual[0] * cell + 2, cell - 4, cell - 4);
-        ctx.restore();
-      }
-    }
-  }, [state, mode, imagined, futureStep, predictedNext, actualRun]);
+    for (const f of state.forklifts || []) drawForklift(ctx, cell, f, colors);
+    drawRobot(ctx, cell, state.robot, colors, { hit: collided });
+    drawMismatches(ctx, cell, findMismatches(predictedNext, state), colors);
+  }, [state, isNight, imagined, futureStep, predictedNext, actualRun, collided, size, fontsReady]);
 
   function handleClick(e) {
     if (!onCellClick || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const col = Math.floor((x / rect.width) * GRID_SIZE);
-    const row = Math.floor((y / rect.height) * GRID_SIZE);
+    const col = Math.floor(((e.clientX - rect.left) / rect.width) * GRID_SIZE);
+    const row = Math.floor(((e.clientY - rect.top) / rect.height) * GRID_SIZE);
     if (row >= 0 && row < GRID_SIZE && col >= 0 && col < GRID_SIZE) {
       onCellClick(row, col);
     }
   }
 
   return (
-    <div className="card">
-      <div className="grid-card-header">
-        <h3>{title}</h3>
-        {subtitle && <span className="muted">{subtitle}</span>}
+    <section className={isNight ? "half night" : "half day"}>
+      <div className="section-head">
+        <h2>{title}</h2>
+        {subtitle && <span className="small">{subtitle}</span>}
       </div>
-      <div className="canvas-wrap">
+      <div ref={wrapRef} className="floor">
         <canvas
           ref={canvasRef}
-          className="grid-canvas"
-          style={{ cursor: onCellClick ? "crosshair" : "default" }}
+          role="img"
+          aria-label={`${title} warehouse floor. ${subtitle || ""}`}
+          className={onCellClick ? "clickable" : ""}
           onClick={handleClick}
-          title={interactiveHint || title}
         />
       </div>
-    </div>
+      {children}
+    </section>
   );
 }

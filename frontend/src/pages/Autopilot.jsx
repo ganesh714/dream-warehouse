@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { resetSession, sendConflict } from "../api";
-import GridCanvas from "../components/GridCanvas";
+import GridCanvas, { findMismatches } from "../components/GridCanvas";
 import MovePanel from "../components/MovePanel";
 import SurpriseMeter from "../components/SurpriseMeter";
 
@@ -115,20 +115,7 @@ export default function Autopilot({
     }
   }
 
-  // Compute human-readable mismatch summary
-  const mismatches = [];
-  if (lastStep?.predicted_next && state) {
-    const pr = lastStep.predicted_next.robot;
-    if (pr && (pr[0] !== state.robot[0] || pr[1] !== state.robot[1])) {
-      mismatches.push(`Robot: predicted [${pr.join(", ")}] vs actual [${state.robot.join(", ")}]`);
-    }
-    for (const f of state.forklifts || []) {
-      const pf = lastStep.predicted_next.forklifts?.[String(f.id)];
-      if (pf && (pf[0] !== f.pos[0] || pf[1] !== f.pos[1])) {
-        mismatches.push(`Forklift ${f.id}: predicted [${pf.join(", ")}] vs actual [${f.pos.join(", ")}]`);
-      }
-    }
-  }
+  const mismatches = findMismatches(lastStep?.predicted_next, state);
 
   return (
     <div>
@@ -203,99 +190,51 @@ export default function Autopilot({
         )}
       </div>
 
-      <div className="main-layout">
-        <div className="grids-pair">
-          <div>
-            <GridCanvas
-              title="Imagination (World Model)"
-              subtitle={
-                imagined
-                  ? `Risk: ${Math.round(imagined.collision_risk * 100)}% · Step ${futureStep}/${maxHorizon}`
-                  : "Waiting for step"
-              }
-              state={lastStep?.before || state}
-              mode="imagination"
-              imagined={imagined}
-              futureStep={futureStep}
-            />
-            <div className="card" style={{ marginTop: "0.65rem", padding: "0.75rem" }}>
-              <div className="slider-row" style={{ marginTop: 0 }}>
-                <span>Future step:</span>
-                <input
-                  type="range"
-                  min={1}
-                  max={maxHorizon}
-                  value={futureStep}
-                  onChange={(e) => setFutureStep(Number(e.target.value))}
-                  disabled={!imagined}
-                />
-                <strong>
-                  {futureStep}/{maxHorizon}
-                </strong>
-              </div>
-              <div className="muted" style={{ marginTop: "0.5rem", fontSize: "0.8rem" }}>
-                Model uncertainty (steps 1–{maxHorizon}), highest{" "}
-                {Math.max(0, ...(imagined?.uncertainty || [])).toFixed(3)}, full bar = 0.05
-              </div>
-              <div className="uncertainty-bars">
-                {(imagined?.uncertainty || [0]).map((u, idx) => (
-                  <div key={idx} className="unc-col" title={`Step ${idx + 1}: ${u.toFixed(3)}`}>
-                    <div
-                      className={`unc-bar ${idx + 1 === futureStep ? "selected" : ""}`}
-                      style={{ height: `${Math.min(100, Math.max(4, Math.round((u / 0.05) * 100)))}%` }}
-                    />
-                  </div>
-                ))}
-              </div>
-              <div className="legend">
-                <span className="legend-item">
-                  <span className="swatch" style={{ background: "#38bdf8" }} /> Ghost robot
-                </span>
-                <span className="legend-item">
-                  <span className="swatch" style={{ background: "#f59e0b" }} /> Forklift heatmap
-                </span>
-              </div>
+      <div className="autopilot">
+        <div className="stage">
+          <GridCanvas
+            title="Imagined"
+            subtitle={
+              imagined
+                ? `${imagined.futures.length} futures, ${futureStep} ${futureStep === 1 ? "step" : "steps"} ahead`
+                : "Waiting for the first move"
+            }
+            state={lastStep?.before || state}
+            mode="imagination"
+            imagined={imagined}
+            futureStep={futureStep}
+          >
+            <div className="section-head small">
+              <label htmlFor="look-ahead">Look ahead</label>
+              <span>
+                Step {futureStep} of {maxHorizon}
+              </span>
             </div>
-          </div>
-
-          <div>
-            <GridCanvas
-              title="Reality (Simulator)"
-              subtitle={mismatches.length ? `${mismatches.length} mismatch(es)` : "Matches prediction"}
-              state={state}
-              mode="reality"
-              predictedNext={lastStep?.predicted_next || null}
-              onCellClick={handleCellClick}
-              interactiveHint={`Click a cell (${tool})`}
+            <input
+              id="look-ahead"
+              type="range"
+              min={1}
+              max={maxHorizon}
+              value={futureStep}
+              onChange={(e) => setFutureStep(Number(e.target.value))}
+              disabled={!imagined}
             />
-            <div className="card" style={{ marginTop: "0.65rem", padding: "0.75rem" }}>
-              <div className="legend" style={{ marginTop: 0 }}>
-                <span className="legend-item">
-                  <span className="swatch" style={{ background: "#38bdf8" }} /> Robot
-                </span>
-                <span className="legend-item">
-                  <span className="swatch" style={{ background: "#22c55e" }} /> Goal
-                </span>
-                <span className="legend-item">
-                  <span className="swatch" style={{ background: "#f59e0b" }} /> Forklift
-                </span>
-                <span className="legend-item">
-                  <span className="swatch" style={{ border: "2px solid #ef4444" }} /> Mismatch
-                </span>
-              </div>
-              {mismatches.length > 0 ? (
-                <div style={{ marginTop: "0.5rem", color: "#fca5a5", fontSize: "0.82rem" }}>
-                  {mismatches.map((msg, i) => (
-                    <div key={i}>• {msg}</div>
-                  ))}
-                </div>
-              ) : (
-                <div className="muted" style={{ marginTop: "0.5rem", fontSize: "0.82rem" }}>
-                  Click cells on the Reality grid to {tool.replace("_", " ")}.
-                </div>
-              )}
-            </div>
-          </div>
+          </GridCanvas>
+          <GridCanvas
+            title="Real"
+            subtitle={
+              !lastStep
+                ? "No prediction yet"
+                : mismatches.length
+                  ? `${mismatches.length} not as predicted`
+                  : "All as predicted"
+            }
+            state={state}
+            mode="reality"
+            predictedNext={lastStep?.predicted_next || null}
+            collided={status === "collision"}
+            onCellClick={handleCellClick}
+          />
         </div>
 
         <div className="side-stack">

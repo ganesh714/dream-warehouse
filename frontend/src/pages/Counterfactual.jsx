@@ -121,7 +121,7 @@ export default function Counterfactual({ sessionId, state, t, initialPlanA, onEr
                 </span>
               </div>
 
-              <div className="grids-pair">
+              <div className="stage">
                 <div>
                   <GridCanvas
                     title={`Plan ${idx === 0 ? "A" : "B"} · Predicted (AI)`}

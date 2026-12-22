@@ -238,3 +238,48 @@ select:disabled {
 .message .btn {
   border-color: transparent;
 }
+
+/* Stage: the same floor twice, imagined at night and real by day */
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.half {
+  padding: 16px;
+}
+
+.night {
+  background: var(--night);
+  color: var(--night-text);
+}
+
+.day {
+  background: var(--panel);
+}
+
+.floor {
+  aspect-ratio: 1;
+  margin: 12px 0;
+}
+
+.floor canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+}
+
+.floor canvas.clickable {
+  cursor: crosshair;
+}
+
+/* Autopilot */
+.autopilot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+}
