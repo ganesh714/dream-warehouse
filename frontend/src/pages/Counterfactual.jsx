@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { runCounterfactual } from "../api";
 import { ACTIONS, percent } from "../actions";
 import GridCanvas from "../components/GridCanvas";
@@ -72,9 +72,11 @@ function getOutcome(run) {
   return { text: "no collision" };
 }
 
-export default function Counterfactual({ sessionId, state, t, initialPlanA, onError }) {
+export default function Counterfactual({ sessionId, state, t, initialPlanA, replayCase, onError }) {
+  const [replay] = useState(replayCase); // fixed for as long as this page is open
+  const autoRan = useRef(false);
   const [planA, setPlanA] = useState(initialPlanA?.length ? initialPlanA.slice(0, 10) : [0, 0, 3, 3]);
-  const [planB, setPlanB] = useState([4, 4, 0, 0, 3]);
+  const [planB, setPlanB] = useState(replay ? [] : [4, 4, 0, 0, 3]);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -102,6 +104,12 @@ export default function Counterfactual({ sessionId, state, t, initialPlanA, onEr
     }
   }
 
+  useEffect(() => {
+    if (!replay || autoRan.current) return;
+    autoRan.current = true;
+    handleSimulate();
+  }, []);
+
   return (
     <div>
       <div className="page-intro">
@@ -113,6 +121,13 @@ export default function Counterfactual({ sessionId, state, t, initialPlanA, onEr
           This is a counterfactual test from move {t} of your run. The run itself does not change.
         </p>
       </div>
+
+      {replay && (
+        <section className="replay-note">
+          <h2>{replay.title}</h2>
+          <p>{replay.note}</p>
+        </section>
+      )}
 
       <div className="plans">
         <PlanBuilder

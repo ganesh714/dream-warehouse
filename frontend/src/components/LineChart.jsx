@@ -15,7 +15,7 @@ const PAD = { left: 48, top: 12, bottom: 48 };
 const LABEL_SPACE = 104;
 const LABEL_GAP = 18;
 
-function LineKey({ color, width, dash }) {
+function LineKey({ line: { color, width, dash } }) {
   return (
     <svg width="28" height="8" aria-hidden="true">
       <line x1="0" y1="4" x2="28" y2="4" stroke={color} strokeWidth={width} strokeDasharray={dash} />
@@ -78,7 +78,7 @@ export default function LineChart({ title, note, horizon = [], seriesMap = {}, f
           <div className="legend small">
             {byLegend.map((s) => (
               <span key={s.key}>
-                <LineKey {...s} /> {s.label}
+                <LineKey line={s} /> {s.label}
               </span>
             ))}
           </div>
@@ -149,7 +149,7 @@ export default function LineChart({ title, note, horizon = [], seriesMap = {}, f
                 </span>
                 {byLegend.map((s) => (
                   <span key={s.key}>
-                    <LineKey {...s} /> <strong>{format(seriesMap[s.key][active])}</strong> {s.label}
+                    <LineKey line={s} /> <strong>{format(seriesMap[s.key][active])}</strong> {s.label}
                   </span>
                 ))}
               </div>

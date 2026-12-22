@@ -509,6 +509,15 @@ select {
   margin: 24px 0 32px;
 }
 
+.replay-note {
+  display: grid;
+  gap: 4px;
+  max-width: 760px;
+  margin-bottom: 32px;
+  padding-left: 12px;
+  border-left: 4px solid var(--ink);
+}
+
 .plans {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

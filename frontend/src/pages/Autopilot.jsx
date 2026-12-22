@@ -79,7 +79,7 @@ export default function Autopilot({
   onSessionReplaced,
   onError,
 }) {
-  const [tool, setTool] = useState("block");
+  const [tool, setTool] = useState("inspect");
   const [heading, setHeading] = useState("right");
   const [futureStep, setFutureStep] = useState(1);
 

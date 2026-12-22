@@ -30,6 +30,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [replayPlan, setReplayPlan] = useState(null);
+  const [replayCase, setReplayCase] = useState(null); // only while a Replay button opened What if?
 
   // Scenario whose turn rate applies, also after the judge moves the start or goal.
   const [rateScenario, setRateScenario] = useState("clear_path");
@@ -133,6 +134,7 @@ export default function App() {
       setRateScenario("clear_path"); // failure cases use the normal turn rate
       if (failureCase.plan && failureCase.plan.length > 0) {
         setReplayPlan(failureCase.plan);
+        setReplayCase(failureCase);
         setTab("counterfactual");
       } else {
         setTab("autopilot");
@@ -164,7 +166,10 @@ export default function App() {
                 key={id}
                 className={`tab-btn ${tab === id ? "active" : ""}`}
                 aria-current={tab === id ? "page" : undefined}
-                onClick={() => setTab(id)}
+                onClick={() => {
+                  setReplayCase(null);
+                  setTab(id);
+                }}
               >
                 {label}
               </button>
@@ -217,6 +222,7 @@ export default function App() {
             state={state}
             t={t}
             initialPlanA={replayPlan}
+            replayCase={replayCase}
             onError={setError}
           />
         )}
