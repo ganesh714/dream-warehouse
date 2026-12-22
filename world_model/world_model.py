@@ -1,43 +1,125 @@
-"""STAND-IN world model. Same functions and output as the real one, but no AI.
+"""The trained world model. export_onnx.py copies this into world_model/.
 
-Forklifts just drive straight. Replace this file with the trained version
-before judging. MODEL_VERSION is "fake" so the app can show a warning.
+It never uses the simulator's step() or run(). is_collision() only compares
+positions.
 """
-from sim.warehouse import HEADINGS, is_collision, is_free, move
+import glob
+import os
 
-MODEL_VERSION = "fake"
+import numpy as np
+import onnxruntime as ort
+
+from sim.warehouse import is_collision
+from world_model.encoding import N_LIFTS, SIZE, encode, pack, walls_from
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MODELS = [ort.InferenceSession(p, providers=["CPUExecutionProvider"])
+          for p in sorted(glob.glob(os.path.join(HERE, "model_*.onnx")))]
+if not MODELS:
+    raise FileNotFoundError("no model_*.onnx files next to world_model.py")
+MODEL_VERSION = "onnx-v1" if len(MODELS) >= 5 else "onnx-v0"
+PROBES = 4        # sampled futures on which all models are compared
+
+
+def _softmax(z):
+    z = np.exp(z - z.max(-1, keepdims=True))
+    return z / z.sum(-1, keepdims=True)
+
+
+def _predict(model, x):
+    robot, lifts = model.run(None, {"x": x.astype(np.float32)})
+    return _softmax(robot), _softmax(lifts)
+
+
+def _pick(probs, u):
+    """Sample one option per row. u holds random numbers from 0 to 1."""
+    total = probs.cumsum(-1)
+    return np.minimum((total < u[..., None] * total[..., -1:]).sum(-1), probs.shape[-1] - 1)
+
+
+def _entropy(p):
+    return -(p * np.log(np.maximum(p, 1e-12))).sum(-1)
+
+
+def _pos(cell):
+    return [int(cell) // SIZE, int(cell) % SIZE]
 
 
 def imagine(state, plans, n_futures=20, seed=42):
-    shelves = {tuple(s) for s in state["shelves"]}
-    results = []
-    for actions in plans:
-        robot = tuple(state["robot"])
-        lifts = {str(f["id"]): tuple(f["pos"]) for f in state["forklifts"]}
-        heading = {str(f["id"]): HEADINGS.index(f["heading"]) for f in state["forklifts"]}
-        future = {"robot": [], "forklifts": {k: [] for k in lifts},
-                  "collision_step": None, "goal_step": None}
-        for i, action in enumerate(actions):
-            old_robot, target = robot, move(robot, action)
-            robot = target if is_free(shelves, target) else robot
-            future["robot"].append(list(robot))
-            for k, old in lifts.items():
-                ahead = move(old, heading[k])
-                lifts[k] = ahead if is_free(shelves, ahead) else old
-                future["forklifts"][k].append(list(lifts[k]))
-                if (future["collision_step"] is None
-                        and is_collision(old_robot, robot, old, lifts[k])):
-                    future["collision_step"] = i
-            if future["goal_step"] is None and list(robot) == list(state["goal"]):
-                future["goal_step"] = i
+    n_plans, longest = len(plans), max(len(p) for p in plans)
+    acts = np.array([list(p) + [4] * (longest - len(p)) for p in plans])
+    batch = n_plans * n_futures
+    plan_of, future_of = np.divmod(np.arange(batch), n_futures)
+
+    r0, c0, h0 = pack(state)
+    present = c0 >= 0
+    walls = np.repeat(walls_from(state["shelves"])[None], batch, 0)
+    robot, cells, heads = np.full(batch, r0), np.tile(c0, (batch, 1)), np.tile(h0, (batch, 1))
+    # Future number k gets the same luck in every plan, so plans compare fairly.
+    luck = np.random.default_rng(seed).random((longest, n_futures, 1 + N_LIFTS))
+    robots, lifts = np.zeros((longest, batch), int), np.zeros((longest, batch, N_LIFTS), int)
+    uncertainty = np.zeros((longest, n_plans))
+
+    for t in range(longest):
+        x = encode(walls, robot, cells, heads, acts[plan_of, t])
+        if len(MODELS) > 1:
+            probe = future_of < PROBES
+            answers = [_predict(m, x[probe]) for m in MODELS]
+            gaps = []
+            for part in (0, 1):
+                p = np.stack([a[part] for a in answers])
+                gap = _entropy(p.mean(0)) - _entropy(p).mean(0)
+                gaps.append(gap[:, None] if part == 0 else gap[:, present])
+            gap = np.concatenate(gaps, 1).mean(1) / np.log(len(MODELS))
+            uncertainty[t] = np.bincount(plan_of[probe], gap) / np.bincount(plan_of[probe])
+
+        robot, cells, heads = robot.copy(), cells.copy(), heads.copy()
+        for m, model in enumerate(MODELS):
+            mine = future_of % len(MODELS) == m
+            if not mine.any():
+                continue
+            p_robot, p_lifts = _predict(model, x[mine])
+            u = luck[t, future_of[mine]]
+            robot[mine] = _pick(p_robot, u[:, 0])
+            pick = _pick(p_lifts, u[:, 1:])
+            cells[mine] = np.where(present, pick % 144, -1)
+            heads[mine] = np.where(present, pick // 144, 0)
+        robots[t], lifts[t] = robot, cells
+
+    ids = [i for i in range(N_LIFTS) if present[i]]
+    goal, results = list(state["goal"]), []
+    for p, plan in enumerate(plans):
+        futures = []
+        for k in range(n_futures):
+            b, steps = p * n_futures + k, range(len(plan))
+            path = [_pos(robots[t, b]) for t in steps]
+            moves = {i: [_pos(lifts[t, b, i]) for t in steps] for i in ids}
+            hit, before, lift_before = None, state["robot"], {i: _pos(c0[i]) for i in ids}
+            for t in steps:
+                if any(is_collision(before, path[t], lift_before[i], moves[i][t]) for i in ids):
+                    hit = t
+                    break
+                before, lift_before = path[t], {i: moves[i][t] for i in ids}
+            futures.append({"robot": path, "forklifts": {str(i): moves[i] for i in ids},
+                            "collision_step": hit,
+                            "goal_step": path.index(goal) if goal in path else None})
         results.append({
-            "actions": list(actions),
-            "collision_risk": float(future["collision_step"] is not None),
-            "uncertainty": [0.0] * len(actions),
-            "futures": [future] * n_futures,
+            "actions": [int(a) for a in plan],
+            "collision_risk": sum(f["collision_step"] is not None for f in futures) / n_futures,
+            "uncertainty": [round(float(min(max(v, 0), 1)), 4) for v in uncertainty[:len(plan), p]],
+            "futures": futures,
         })
     return {"model_version": MODEL_VERSION, "plans": results}
 
 
 def surprise(state, action, next_state):
-    return 0.0
+    robot, cells, heads = pack(state)
+    _, cells_next, heads_next = pack(next_state)
+    present = cells >= 0
+    if not present.any():
+        return 0.0
+    x = encode(walls_from(state["shelves"])[None], np.array([robot]), cells[None], heads[None],
+               np.array([action]))
+    p = np.mean([_predict(m, x)[1][0] for m in MODELS], 0)
+    seen = p[np.arange(N_LIFTS), heads_next * 144 + cells_next][present]
+    return float(-np.log(np.clip(seen, 1e-4, 1)).mean())
