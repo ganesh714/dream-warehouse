@@ -160,7 +160,7 @@
   "failure_cases": [
     {
       "title": "Unexpected turn",
-      "note": "At step 1, only 0% of imagined futures had forklift 1 where it really went.",
+      "note": "At step 1, none of the imagined futures had forklift 1 where it really went.",
       "state": {
         "shelves": [
           [
@@ -287,7 +287,7 @@
     },
     {
       "title": "Two forklifts close together",
-      "note": "At step 1, only 0% of imagined futures had forklift 2 where it really went.",
+      "note": "At step 1, none of the imagined futures had forklift 2 where it really went.",
       "state": {
         "shelves": [
           [
