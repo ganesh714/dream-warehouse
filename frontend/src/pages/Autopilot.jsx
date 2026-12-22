@@ -240,14 +240,14 @@ export default function Autopilot({
               </div>
               <div className="muted" style={{ marginTop: "0.5rem", fontSize: "0.8rem" }}>
                 Model uncertainty (steps 1–{maxHorizon}), highest{" "}
-                {Math.max(0, ...(imagined?.uncertainty || [])).toFixed(3)}, full bar = 0.20
+                {Math.max(0, ...(imagined?.uncertainty || [])).toFixed(3)}, full bar = 0.05
               </div>
               <div className="uncertainty-bars">
                 {(imagined?.uncertainty || [0]).map((u, idx) => (
                   <div key={idx} className="unc-col" title={`Step ${idx + 1}: ${u.toFixed(3)}`}>
                     <div
                       className={`unc-bar ${idx + 1 === futureStep ? "selected" : ""}`}
-                      style={{ height: `${Math.min(100, Math.max(4, Math.round((u / 0.2) * 100)))}%` }}
+                      style={{ height: `${Math.min(100, Math.max(4, Math.round((u / 0.05) * 100)))}%` }}
                     />
                   </div>
                 ))}
