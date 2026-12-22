@@ -1,0 +1,214 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { getHealth, getMetrics, getScenarios, resetSession, stepSession } from "./api";
+import Autopilot from "./pages/Autopilot";
+import Counterfactual from "./pages/Counterfactual";
+import Metrics from "./pages/Metrics";
+
+export default function App() {
+  const [tab, setTab] = useState("autopilot");
+  const [modelVersion, setModelVersion] = useState("fake");
+  const [surpriseThreshold, setSurpriseThreshold] = useState(0);
+  const [scenarios, setScenarios] = useState([]);
+  const [selectedScenario, setSelectedScenario] = useState("clear_path");
+
+  const [sessionId, setSessionId] = useState(null);
+  const [state, setState] = useState(null);
+  const [t, setT] = useState(0);
+  const [status, setStatus] = useState("running");
+  const [lastStep, setLastStep] = useState(null);
+  const [surpriseHistory, setSurpriseHistory] = useState([]);
+
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [replayPlan, setReplayPlan] = useState(null);
+
+  const playingRef = useRef(false);
+  playingRef.current = isPlaying;
+
+  const applyNewSession = useCallback((data, scenarioName) => {
+    setIsPlaying(false);
+    setSessionId(data.session_id);
+    setState(data.state);
+    setT(data.t);
+    setStatus("running");
+    setLastStep(null);
+    setSurpriseHistory([]);
+    setModelVersion(data.model_version);
+    if (scenarioName) setSelectedScenario(scenarioName);
+  }, []);
+
+  const loadScenario = useCallback(
+    async (name) => {
+      setError("");
+      setBusy(true);
+      try {
+        const data = await resetSession({ scenario: name, seed: 1 });
+        applyNewSession(data, name);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [applyNewSession]
+  );
+
+  useEffect(() => {
+    Promise.all([getHealth(), getScenarios(), getMetrics()])
+      .then(([health, scData, metrics]) => {
+        setModelVersion(health.model_version);
+        setScenarios(scData.scenarios || []);
+        setSurpriseThreshold(metrics.surprise_threshold ?? 0);
+      })
+      .catch((err) => setError(err.message));
+
+    loadScenario("clear_path");
+  }, [loadScenario]);
+
+  const handleStep = useCallback(async () => {
+    if (!sessionId || status !== "running") return false;
+    setError("");
+    try {
+      const res = await stepSession(sessionId);
+      setT(res.t);
+      setState(res.actual.state);
+      setStatus(res.status);
+      setLastStep(res);
+      setSurpriseHistory((prev) => [...prev, res.surprise]);
+      return res.status === "running";
+    } catch (err) {
+      setError(err.message);
+      setIsPlaying(false);
+      return false;
+    }
+  }, [sessionId, status]);
+
+  useEffect(() => {
+    if (!isPlaying) return;
+    let cancelled = false;
+
+    async function loop() {
+      while (!cancelled && playingRef.current) {
+        const keepGoing = await handleStep();
+        if (!keepGoing || cancelled) {
+          setIsPlaying(false);
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 220));
+      }
+    }
+    loop();
+    return () => {
+      cancelled = true;
+    };
+  }, [isPlaying, handleStep]);
+
+  async function handleReplayCase(failureCase) {
+    setError("");
+    setBusy(true);
+    try {
+      const data = await resetSession({
+        state: failureCase.state,
+        seed: failureCase.seed ?? 1,
+      });
+      applyNewSession(data, "custom");
+      if (failureCase.plan && failureCase.plan.length > 0) {
+        setReplayPlan(failureCase.plan);
+        setTab("counterfactual");
+      } else {
+        setTab("autopilot");
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      {modelVersion === "fake" && (
+        <div className="fake-banner">Stand-in model, not AI</div>
+      )}
+
+      <div className="app-shell">
+        <header className="topbar">
+          <div className="brand">
+            <h1>PS9 Warehouse World Model</h1>
+            <span className={`badge ${modelVersion === "fake" ? "fake" : "real"}`}>
+              model: {modelVersion}
+            </span>
+          </div>
+
+          <nav className="nav-tabs">
+            <button
+              className={`tab-btn ${tab === "autopilot" ? "active" : ""}`}
+              onClick={() => setTab("autopilot")}
+            >
+              Autopilot
+            </button>
+            <button
+              className={`tab-btn ${tab === "counterfactual" ? "active" : ""}`}
+              onClick={() => setTab("counterfactual")}
+            >
+              Counterfactual
+            </button>
+            <button
+              className={`tab-btn ${tab === "metrics" ? "active" : ""}`}
+              onClick={() => setTab("metrics")}
+            >
+              Metrics
+            </button>
+          </nav>
+        </header>
+
+        {error && (
+          <div className="error-box">
+            <span>{error}</span>
+            <button className="btn" onClick={() => setError("")}>
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {tab === "autopilot" && (
+          <Autopilot
+            scenarios={scenarios}
+            selectedScenario={selectedScenario}
+            onSelectScenario={loadScenario}
+            sessionId={sessionId}
+            state={state}
+            t={t}
+            status={status}
+            lastStep={lastStep}
+            surpriseHistory={surpriseHistory}
+            surpriseThreshold={surpriseThreshold}
+            isPlaying={isPlaying}
+            busy={busy}
+            onStep={handleStep}
+            onTogglePlay={() => setIsPlaying((p) => !p)}
+            onReset={() =>
+              loadScenario(selectedScenario === "custom" ? "clear_path" : selectedScenario)
+            }
+            onStateUpdated={(newState) => setState(newState)}
+            onSessionReplaced={applyNewSession}
+            onError={setError}
+          />
+        )}
+
+        {tab === "counterfactual" && (
+          <Counterfactual
+            sessionId={sessionId}
+            state={state}
+            t={t}
+            initialPlanA={replayPlan}
+            onError={setError}
+          />
+        )}
+
+        {tab === "metrics" && <Metrics onReplayCase={handleReplayCase} />}
+      </div>
+    </div>
+  );
+}
