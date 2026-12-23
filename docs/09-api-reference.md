@@ -38,12 +38,13 @@ All requests and responses use JSON. An interactive API description is available
 
 ### POST /reset
 
-Creates a session from a reference scenario (`clear_path`, `busy_crossing`, `erratic`), a new random warehouse (`random`) or a custom `state`.
+Creates a session from a reference scenario (`clear_path`, `busy_crossing`, `erratic`) or a custom `state`.
 
 | Field | Required | Default |
 | --- | --- | --- |
 | `scenario` or `state` | No | `clear_path` |
 | `seed` | No | `1` |
+| `new_layout` | No | `false`. If `true`, the scenario uses a new random warehouse |
 | `turn_rate` | No | From the scenario, otherwise `0.10` |
 
 ```json

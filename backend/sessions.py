@@ -96,7 +96,7 @@ class SessionStore:
     def __init__(self):
         self._sessions = {}
 
-    def create(self, scenario=None, state=None, seed=1, turn_rate=None):
+    def create(self, scenario=None, state=None, seed=1, turn_rate=None, new_layout=False):
         if seed is None:
             seed = 1
         if not isinstance(seed, int) or isinstance(seed, bool):
@@ -108,7 +108,7 @@ class SessionStore:
         else:
             scen_name = scenario or "clear_path"
             try:
-                clean_state, default_tr = build_scenario(scen_name)
+                clean_state, default_tr = build_scenario(scen_name, new_layout)
             except KeyError as exc:
                 raise SessionError(str(exc)) from exc
             tr = float(turn_rate) if turn_rate is not None else default_tr

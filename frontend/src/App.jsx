@@ -75,9 +75,9 @@ export default function App() {
     [applyNewSession]
   );
 
-  // The three scenarios always play the same way. A new warehouse is different every time.
+  // The three scenarios always play the same way.
   const loadScenario = useCallback(
-    (name) => startRun({ scenario: name, seed: name === "random" ? randomSeed() : 1 }, name),
+    (name) => startRun({ scenario: name, seed: 1 }, name),
     [startRun]
   );
 
@@ -219,7 +219,11 @@ export default function App() {
               startRef.current ? startRun(startRef.current) : loadScenario(selectedScenario)
             }
             onNewLuck={() => startRun({ ...startRef.current, seed: randomSeed() })}
-            onMoveMarker={(newState) => startRun({ ...startRef.current, state: newState }, "custom")}
+            onNewWarehouse={() => {
+              const name = selectedScenario === "custom" ? "clear_path" : selectedScenario;
+              startRun({ scenario: name, seed: randomSeed(), new_layout: true }, name);
+            }}
+            onMoveMarker={(newState) => startRun({ ...startRef.current, state: newState })}
             onStateUpdated={(newState) => {
               setState(newState);
               if (t === 0) startRef.current = { ...startRef.current, state: newState };

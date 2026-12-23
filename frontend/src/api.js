@@ -21,11 +21,12 @@ export function getMetrics() {
   return request("/metrics");
 }
 
-export function resetSession({ scenario, state, seed = 1, turn_rate } = {}) {
+export function resetSession({ scenario, state, seed = 1, turn_rate, new_layout } = {}) {
   const body = { seed };
   if (state) body.state = state;
   else if (scenario) body.scenario = scenario;
   if (turn_rate !== undefined && turn_rate !== null) body.turn_rate = turn_rate;
+  if (new_layout) body.new_layout = true;
   return request("/reset", {
     method: "POST",
     headers: JSON_HEADERS,

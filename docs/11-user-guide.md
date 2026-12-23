@@ -61,7 +61,7 @@ Changes that would make the goal unreachable are rejected.
 | --- | --- | --- |
 | Reset | Unchanged, including changes made before the first move | Identical |
 | New luck | Unchanged, including changes made before the first move | Different |
-| New warehouse | New random layout, start, goal and 2 to 4 forklifts | Different |
+| New warehouse | New random layout, start and goal for the selected scenario | Different |
 | Scenario buttons | Original scenario without changes | Identical |
 
 Changes made during a run are discarded by Reset and New luck. New warehouses use layouts that were not part of the training, validation or test data.

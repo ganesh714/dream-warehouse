@@ -238,10 +238,14 @@ def play_steps(payload, n=5):
 
 
 def test_random_and_repeat():
-    first, states = play_steps({"scenario": "random", "seed": 11})
-    other = post("/reset", {"scenario": "random", "seed": 11}).json()
-    assert first["state"] != other["state"], "two new warehouses are identical"
-    assert first["seed"] == 11 and first["turn_rate"] == 0.10
+    # A new warehouse keeps the forklifts and turn rate of its scenario.
+    for name, forklifts, rate in (("clear_path", 1, 0.10), ("busy_crossing", 4, 0.10), ("erratic", 4, 0.60)):
+        request = {"scenario": name, "seed": 11, "new_layout": True}
+        first, states = play_steps(request)
+        other = post("/reset", request).json()
+        assert first["state"] != other["state"], "two new warehouses are identical"
+        assert len(first["state"]["forklifts"]) == forklifts
+        assert first["seed"] == 11 and first["turn_rate"] == rate
 
     # The same start, seed and turn rate must give the same run.
     _, again = play_steps({k: first[k] for k in ("state", "seed", "turn_rate")})

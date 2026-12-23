@@ -75,6 +75,7 @@ export default function Autopilot({
   onTogglePlay,
   onReset,
   onNewLuck,
+  onNewWarehouse,
   onMoveMarker,
   onStateUpdated,
   onError,
@@ -175,14 +176,6 @@ export default function Autopilot({
             {SCENARIO_LABELS[sc.name] || sc.label}
           </button>
         ))}
-        <button
-          aria-pressed={selectedScenario === "random"}
-          onClick={() => onSelectScenario("random")}
-          disabled={busy}
-          title="Creates a random warehouse. Click again for another one."
-        >
-          New warehouse
-        </button>
       </div>
 
       <div className="run-controls">
@@ -216,6 +209,14 @@ export default function Autopilot({
           title="Same floor, but the forklifts turn at other moments."
         >
           New luck
+        </button>
+        <button
+          className="btn"
+          onClick={onNewWarehouse}
+          disabled={busy}
+          title="A new random floor for the selected scenario. Click again for another one."
+        >
+          New warehouse
         </button>
       </div>
 

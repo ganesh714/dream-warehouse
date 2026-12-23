@@ -33,6 +33,7 @@ class ResetRequest(BaseModel):
     state: Optional[Dict[str, Any]] = None
     seed: Optional[int] = 1
     turn_rate: Optional[float] = None
+    new_layout: bool = False
 
 
 class ConflictRequest(BaseModel):
@@ -121,6 +122,7 @@ def reset(req: ResetRequest):
             state=req.state,
             seed=req.seed,
             turn_rate=req.turn_rate,
+            new_layout=req.new_layout,
         )
     except SessionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

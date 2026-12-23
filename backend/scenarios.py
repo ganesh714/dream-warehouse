@@ -1,7 +1,7 @@
 """Predefined scenarios for PS9 demonstrations and testing."""
 import random
 
-from sim.warehouse import MAX_FORKLIFTS, TURN_RATE, random_state
+from sim.warehouse import TURN_RATE, random_state
 
 # Layout seeds from here on were never used in training, validation or testing.
 RANDOM_LAYOUTS = (10_000, 1_000_000)
@@ -37,22 +37,16 @@ SCENARIOS = {
 }
 
 
-def build_random():
-    """Return (initial_state, turn_rate) for a new random warehouse."""
-    state = random_state(
-        random.randrange(*RANDOM_LAYOUTS),
-        random.randrange(1_000_000),
-        random.randint(2, MAX_FORKLIFTS),
-    )
-    return state, TURN_RATE
+def build_scenario(name: str, new_layout: bool = False):
+    """Return (initial_state, turn_rate) for a named scenario.
 
-
-def build_scenario(name: str):
-    """Return (initial_state, turn_rate) for a named scenario, or for "random"."""
-    if name == "random":
-        return build_random()
+    With new_layout, the warehouse is random but keeps the scenario's number of
+    forklifts and turn rate.
+    """
     if name not in SCENARIOS:
         raise KeyError(f"Unknown scenario: {name}")
     cfg = SCENARIOS[name]
-    state = random_state(cfg["layout_seed"], cfg["state_seed"], cfg["n_forklifts"])
-    return state, cfg["turn_rate"]
+    layout_seed, state_seed = cfg["layout_seed"], cfg["state_seed"]
+    if new_layout:
+        layout_seed, state_seed = random.randrange(*RANDOM_LAYOUTS), random.randrange(1_000_000)
+    return random_state(layout_seed, state_seed, cfg["n_forklifts"]), cfg["turn_rate"]
