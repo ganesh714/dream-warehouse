@@ -38,7 +38,7 @@ All requests and responses use JSON. An interactive API description is available
 
 ### POST /reset
 
-Creates a session from a reference scenario (`clear_path`, `busy_crossing`, `erratic`) or a custom `state`.
+Creates a session from a reference scenario (`clear_path`, `busy_crossing`, `erratic`), a new random warehouse (`random`) or a custom `state`.
 
 | Field | Required | Default |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Creates a session from a reference scenario (`clear_path`, `busy_crossing`, `err
 {"scenario": "busy_crossing"}
 ```
 
-Response: `session_id`, `state`, `t` and `model_version`.
+Response: `session_id`, `state`, `t`, `seed`, `turn_rate` and `model_version`. A run is repeated exactly by sending the same `state`, `seed` and `turn_rate`.
 
 ### POST /step
 

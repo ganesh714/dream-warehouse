@@ -55,6 +55,17 @@ The environment can be edited before a run or while it is paused.
 
 Changes that would make the goal unreachable are rejected.
 
+**Repeating and varying a run**
+
+| Control | Floor | Forklift turns |
+| --- | --- | --- |
+| Reset | Unchanged, including changes made before the first move | Identical |
+| New luck | Unchanged, including changes made before the first move | Different |
+| New warehouse | New random layout, start, goal and 2 to 4 forklifts | Different |
+| Scenario buttons | Original scenario without changes | Identical |
+
+Changes made during a run are discarded by Reset and New luck. New warehouses use layouts that were not part of the training, validation or test data.
+
 ## 11.4 Reference scenarios
 
 | Scenario | Forklifts | Turn rate | Outcome |

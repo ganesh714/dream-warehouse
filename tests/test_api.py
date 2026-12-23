@@ -224,12 +224,37 @@ def test_counterfactual():
     assert next1["t"] == 3 and next1["actual"] == next2["actual"]
 
 
+def play_steps(payload, n=5):
+    """Start a run and return its first answer and the real states of the first moves."""
+    start = post("/reset", payload)
+    assert start.status_code == 200, start.text
+    start, states = start.json(), []
+    for _ in range(n):
+        res = post("/step", {"session_id": start["session_id"]}).json()
+        states.append(res["actual"]["state"])
+        if res["status"] != "running":
+            break
+    return start, states
+
+
+def test_random_and_repeat():
+    first, states = play_steps({"scenario": "random", "seed": 11})
+    other = post("/reset", {"scenario": "random", "seed": 11}).json()
+    assert first["state"] != other["state"], "two new warehouses are identical"
+    assert first["seed"] == 11 and first["turn_rate"] == 0.10
+
+    # The same start, seed and turn rate must give the same run.
+    _, again = play_steps({k: first[k] for k in ("state", "seed", "turn_rate")})
+    assert again == states
+
+
 def main():
     health = wait_for_server()
     model_version = test_health_and_metrics()
     test_reset_and_conflicts()
     test_scenarios(model_version)
     test_counterfactual()
+    test_random_and_repeat()
     print(f"all API tests passed against {BASE_URL} (model_version={health['model_version']})")
 
 

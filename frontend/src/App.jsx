@@ -11,6 +11,10 @@ const TABS = [
   { id: "metrics", label: "Results" },
 ];
 
+function randomSeed() {
+  return 2 + Math.floor(Math.random() * 1_000_000_000);
+}
+
 export default function App() {
   const [tab, setTab] = useState("autopilot");
   const [modelVersion, setModelVersion] = useState("fake");
@@ -32,17 +36,19 @@ export default function App() {
   const [replayPlan, setReplayPlan] = useState(null);
   const [replayCase, setReplayCase] = useState(null); // only while a Replay button opened What if?
 
-  // Scenario whose turn rate applies, also after the judge moves the start or goal.
-  const [rateScenario, setRateScenario] = useState("clear_path");
-  const turnRate = scenarios.find((s) => s.name === rateScenario)?.turn_rate;
+  // What Reset goes back to: the floor before the first move, with its edits, seed and turn rate.
+  const startRef = useRef(null);
 
   const playingRef = useRef(false);
   playingRef.current = isPlaying;
   const stateRef = useRef(null);
   stateRef.current = state;
+  const sessionRef = useRef(null);
 
   const applyNewSession = useCallback((data, scenarioName) => {
     setIsPlaying(false);
+    sessionRef.current = data.session_id;
+    startRef.current = { state: data.state, seed: data.seed, turn_rate: data.turn_rate };
     setSessionId(data.session_id);
     setState(data.state);
     setT(data.t);
@@ -51,16 +57,15 @@ export default function App() {
     setSurpriseHistory([]);
     setModelVersion(data.model_version);
     if (scenarioName) setSelectedScenario(scenarioName);
-    if (scenarioName && scenarioName !== "custom") setRateScenario(scenarioName);
   }, []);
 
-  const loadScenario = useCallback(
-    async (name) => {
+  const startRun = useCallback(
+    async (request, scenarioName) => {
+      setIsPlaying(false);
       setError("");
       setBusy(true);
       try {
-        const data = await resetSession({ scenario: name, seed: 1 });
-        applyNewSession(data, name);
+        applyNewSession(await resetSession(request), scenarioName);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -68,6 +73,12 @@ export default function App() {
       }
     },
     [applyNewSession]
+  );
+
+  // The three scenarios always play the same way. A new warehouse is different every time.
+  const loadScenario = useCallback(
+    (name) => startRun({ scenario: name, seed: name === "random" ? randomSeed() : 1 }, name),
+    [startRun]
   );
 
   useEffect(() => {
@@ -89,6 +100,7 @@ export default function App() {
     try {
       const before = stateRef.current; // the futures were imagined from this state
       const res = await stepSession(sessionId);
+      if (sessionRef.current !== sessionId) return false; // Reset was pressed meanwhile
       setT(res.t);
       setState(res.actual.state);
       setStatus(res.status);
@@ -96,6 +108,7 @@ export default function App() {
       setSurpriseHistory((prev) => [...prev, res.surprise]);
       return res.status === "running";
     } catch (err) {
+      if (sessionRef.current !== sessionId) return false;
       setError(err.message);
       setIsPlaying(false);
       return false;
@@ -131,7 +144,6 @@ export default function App() {
         seed: failureCase.seed ?? 1,
       });
       applyNewSession(data, "custom");
-      setRateScenario("clear_path"); // failure cases use the normal turn rate
       if (failureCase.plan && failureCase.plan.length > 0) {
         setReplayPlan(failureCase.plan);
         setReplayCase(failureCase);
@@ -199,19 +211,20 @@ export default function App() {
             lastStep={lastStep}
             surpriseHistory={surpriseHistory}
             surpriseThreshold={surpriseThreshold}
-            turnRate={turnRate}
             isPlaying={isPlaying}
             busy={busy}
             onStep={handleStep}
             onTogglePlay={() => setIsPlaying((p) => !p)}
             onReset={() =>
-              loadScenario(selectedScenario === "custom" ? "clear_path" : selectedScenario)
+              startRef.current ? startRun(startRef.current) : loadScenario(selectedScenario)
             }
+            onNewLuck={() => startRun({ ...startRef.current, seed: randomSeed() })}
+            onMoveMarker={(newState) => startRun({ ...startRef.current, state: newState }, "custom")}
             onStateUpdated={(newState) => {
               setState(newState);
+              if (t === 0) startRef.current = { ...startRef.current, state: newState };
               setLastStep(null); // the old futures no longer match the edited grid
             }}
-            onSessionReplaced={applyNewSession}
             onError={setError}
           />
         )}

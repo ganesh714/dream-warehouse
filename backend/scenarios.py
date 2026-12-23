@@ -1,5 +1,10 @@
 """Predefined scenarios for PS9 demonstrations and testing."""
-from sim.warehouse import TURN_RATE, random_state
+import random
+
+from sim.warehouse import MAX_FORKLIFTS, TURN_RATE, random_state
+
+# Layout seeds from here on were never used in training, validation or testing.
+RANDOM_LAYOUTS = (10_000, 1_000_000)
 
 SCENARIOS = {
     "clear_path": {
@@ -32,8 +37,20 @@ SCENARIOS = {
 }
 
 
+def build_random():
+    """Return (initial_state, turn_rate) for a new random warehouse."""
+    state = random_state(
+        random.randrange(*RANDOM_LAYOUTS),
+        random.randrange(1_000_000),
+        random.randint(2, MAX_FORKLIFTS),
+    )
+    return state, TURN_RATE
+
+
 def build_scenario(name: str):
-    """Return (initial_state, turn_rate) for a named scenario."""
+    """Return (initial_state, turn_rate) for a named scenario, or for "random"."""
+    if name == "random":
+        return build_random()
     if name not in SCENARIOS:
         raise KeyError(f"Unknown scenario: {name}")
     cfg = SCENARIOS[name]

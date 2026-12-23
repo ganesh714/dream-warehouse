@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { resetSession, sendConflict } from "../api";
+import { sendConflict } from "../api";
 import { ACTIONS, percent } from "../actions";
 import GridCanvas, { findMismatches } from "../components/GridCanvas";
 import MovePanel from "../components/MovePanel";
@@ -69,14 +69,14 @@ export default function Autopilot({
   lastStep,
   surpriseHistory,
   surpriseThreshold,
-  turnRate,
   isPlaying,
   busy,
   onStep,
   onTogglePlay,
   onReset,
+  onNewLuck,
+  onMoveMarker,
   onStateUpdated,
-  onSessionReplaced,
   onError,
 }) {
   const [tool, setTool] = useState("inspect");
@@ -106,8 +106,7 @@ export default function Autopilot({
         } else {
           nextState.goal = [row, col];
         }
-        const data = await resetSession({ state: nextState, seed: 1, turn_rate: turnRate });
-        onSessionReplaced(data, "custom");
+        onMoveMarker(nextState);
         return;
       }
 
@@ -176,6 +175,14 @@ export default function Autopilot({
             {SCENARIO_LABELS[sc.name] || sc.label}
           </button>
         ))}
+        <button
+          aria-pressed={selectedScenario === "random"}
+          onClick={() => onSelectScenario("random")}
+          disabled={busy}
+          title="Creates a random warehouse. Click again for another one."
+        >
+          New warehouse
+        </button>
       </div>
 
       <div className="run-controls">
@@ -194,8 +201,21 @@ export default function Autopilot({
         >
           Step
         </button>
-        <button className="btn" onClick={onReset} disabled={busy}>
+        <button
+          className="btn"
+          onClick={onReset}
+          disabled={busy}
+          title="Same floor and same forklift turns. Keeps changes made before the first move."
+        >
           Reset
+        </button>
+        <button
+          className="btn"
+          onClick={onNewLuck}
+          disabled={busy || !state}
+          title="Same floor, but the forklifts turn at other moments."
+        >
+          New luck
         </button>
       </div>
 

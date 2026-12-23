@@ -127,6 +127,8 @@ class SessionStore:
             "session_id": session_id,
             "state": copy.deepcopy(clean_state),
             "t": 0,
+            "seed": seed,
+            "turn_rate": tr,
             "model_version": MODEL_VERSION,
         }
 
