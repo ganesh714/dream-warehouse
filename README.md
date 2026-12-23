@@ -46,6 +46,7 @@ All results were obtained in simulation on warehouse layouts excluded from train
 | [10. Setup and deployment](docs/10-setup-and-deployment.md) | Installation, testing and deployment |
 | [11. User guide](docs/11-user-guide.md) | Application walkthrough and frequently asked questions |
 | [12. Development flow](docs/12-development-flow.md) | Workstreams, integration and quality gates |
+| [13. Heilmeier assessment](docs/13-heilmeier-catechism.md) | Purpose, relevance, risks and success criteria, with sources |
 
 The interface specification is documented in [DESIGN.md](DESIGN.md).
 
